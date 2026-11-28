@@ -12,7 +12,9 @@ import {
 
 const storageKey = 'whattocook.v1';
 const preferencesKey = 'whattocook.preferences.v1';
-const tabs = ['pantry', 'recipes', 'shopping', 'profile'];
+const tabs = ['pantry', 'recipes', 'shopping'];
+const languageFlags = { lv: '🇱🇻', en: '🇬🇧', ru: '🇷🇺', fr: '🇫🇷' };
+const themeSymbols = { light: '☀︎', dark: '☾' };
 const avatars = [
   { id: 'cook', symbol: '🧑‍🍳', label: 'avatarCook' },
   { id: 'carrot', symbol: '🥕', label: 'avatarCarrot' },
@@ -354,31 +356,41 @@ function Heading({ children }) {
 
 let writeQueue = Promise.resolve();
 
+function PreferenceTile({ label, symbol, selected, stacked = false, onPress }) {
+  const { styles } = useContext(Appearance);
+  return (
+    <Pressable accessibilityRole="radio" accessibilityLabel={label} aria-checked={selected}
+      onPress={onPress} style={({ pressed }) => [
+        styles.preferenceTile, stacked && styles.languageTile, selected && styles.preferenceSelected,
+        pressed && styles.pressed,
+      ]}>
+      <Text style={[stacked ? styles.flag : styles.themeIcon, selected && styles.preferenceAccent]}>{symbol}</Text>
+      <Text style={[styles.preferenceLabel, selected && styles.preferenceAccent]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function Preferences({ preferences, setPreferences, error }) {
   const { styles, t } = useContext(Appearance);
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Heading>{t('settings')}</Heading>
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>{t('theme')}</Text>
-        <View style={styles.row}>
+      <View style={[styles.card, styles.preferenceCard]}>
+        <Text accessibilityRole="header" style={styles.preferenceTitle}>{t('appearance')}</Text>
+        <View style={styles.preferenceGrid} accessibilityRole="radiogroup" accessibilityLabel={t('appearance')}>
           {Object.keys(palettes).map((theme) => (
-            <Button key={theme} role="radio" checked={preferences.theme === theme}
-              active={preferences.theme === theme} onPress={() => setPreferences({ ...preferences, theme })}>
-              {t(theme)}
-            </Button>
+            <PreferenceTile key={theme} label={t(theme)} symbol={themeSymbols[theme]}
+              selected={preferences.theme === theme} onPress={() => setPreferences({ ...preferences, theme })} />
           ))}
         </View>
       </View>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>{t('language')}</Text>
-        <View style={styles.row}>
+      <View style={[styles.card, styles.preferenceCard]}>
+        <Text accessibilityRole="header" style={styles.preferenceTitle}>{t('language')}</Text>
+        <View style={styles.preferenceGrid} accessibilityRole="radiogroup" accessibilityLabel={t('language')}>
           {Object.entries(languages).map(([language, label]) => (
-            <Button key={language} role="radio" checked={preferences.language === language}
-              active={preferences.language === language} onPress={() => setPreferences({ ...preferences, language })}>
-              {label}
-            </Button>
+            <PreferenceTile key={language} label={label} symbol={languageFlags[language]} stacked
+              selected={preferences.language === language} onPress={() => setPreferences({ ...preferences, language })} />
           ))}
         </View>
       </View>
@@ -454,6 +466,7 @@ function Workspace() {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const activeTab = tab === 'favorites' ? 'recipes' : tab;
+  const profileAvatar = avatars.find(({ id }) => id === state?.profile.avatar) ?? avatars[0];
   const stock = availableInventory(state?.inventory ?? [], today);
 
   return (
@@ -463,9 +476,21 @@ function Workspace() {
         <View style={styles.shell}>
           <View style={styles.brand}>
             <Text style={styles.brandText}>WhatToCook</Text>
-            <Button active={settingsOpen} expanded={settingsOpen} disabled={!preferences} onPress={() => setSettingsOpen((open) => !open)}>
-              {t(settingsOpen ? 'close' : 'settings')}
-            </Button>
+            <View style={styles.headerActions}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t(settingsOpen ? 'close' : 'settings')}
+                aria-expanded={settingsOpen} disabled={!preferences} onPress={() => setSettingsOpen((open) => !open)}
+                style={({ pressed }) => [styles.headerCircle, settingsOpen && styles.headerSelected,
+                  pressed && styles.pressed, !preferences && styles.disabled]}>
+                <Text style={styles.headerIcon}>{settingsOpen ? '×' : '⚙︎'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('profile')}
+                aria-pressed={!settingsOpen && tab === 'profile'}
+                onPress={() => { setSettingsOpen(false); setTab('profile'); }}
+                style={({ pressed }) => [styles.headerCircle, !settingsOpen && tab === 'profile' && styles.headerSelected,
+                  pressed && styles.pressed]}>
+                <Text style={styles.headerAvatar}>{profileAvatar.symbol}</Text>
+              </Pressable>
+            </View>
           </View>
           {settingsOpen && <Preferences preferences={preferences} setPreferences={changePreferences} error={preferencesError} />}
           <View style={settingsOpen ? styles.hidden : styles.page}>
@@ -502,6 +527,25 @@ const createStyles = (palette) => StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
     backgroundColor: palette.surface, paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderColor: palette.border },
   brandText: { fontSize: 23, fontWeight: '800', letterSpacing: -0.8, color: palette.accent },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerCircle: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: 'transparent',
+    alignItems: 'center', justifyContent: 'center', backgroundColor: palette.button },
+  headerSelected: { borderColor: palette.accent, backgroundColor: palette.summary },
+  headerIcon: { fontSize: 28, lineHeight: 34, color: palette.accent },
+  headerAvatar: { fontSize: 23, lineHeight: 29 },
+  pressed: { opacity: 0.75 },
+  preferenceCard: { padding: 16, gap: 14, borderRadius: 24 },
+  preferenceTitle: { color: palette.ink, fontSize: 23, fontWeight: '700' },
+  preferenceGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  preferenceTile: { width: '48.5%', minHeight: 68, padding: 8, gap: 7, flexDirection: 'row',
+    alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 1.5,
+    borderColor: palette.border, backgroundColor: palette.canvas },
+  languageTile: { minHeight: 105, flexDirection: 'column' },
+  preferenceSelected: { borderColor: palette.accent, backgroundColor: palette.summary },
+  preferenceLabel: { color: palette.ink, fontSize: 19, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  preferenceAccent: { color: palette.accent },
+  themeIcon: { color: palette.ink, fontSize: 23 },
+  flag: { fontSize: 27 },
   content: { padding: 16, gap: 14, paddingBottom: 28 },
   heading: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, color: palette.ink },
   card: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 15, gap: 10 },

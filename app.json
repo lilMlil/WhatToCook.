@@ -4,6 +4,7 @@
     "slug": "what-to-cook",
     "version": "0.1.0",
     "orientation": "portrait",
+    "plugins": [["expo-image-picker", { "cameraPermission": false, "microphonePermission": false }]],
     "ios": { "bundleIdentifier": "app.whattocook.mobile" },
     "android": { "package": "app.whattocook.mobile" }
   }

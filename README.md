@@ -43,3 +43,19 @@ In the repository, open **Settings → Pages** and select **GitHub Actions**
 as the source. Then open **Actions**, select **Deploy WhatToCook to GitHub
 Pages**, and run it from `main`. Later pushes to `main` publish automatically.
 The deployment job shows the public app URL.
+
+## Accounts and profile photos
+
+Create a Supabase project for WhatToCook and run [supabase/profiles.sql](supabase/profiles.sql)
+in its SQL Editor. Under Authentication → URL Configuration, set the Site URL to
+`https://lilmlil.github.io/WhatToCook./`. Allow your Expo web preview address in
+Redirect URLs if you want to test email confirmation locally.
+
+Copy `.env.example` to `.env`, set the project URL and the publishable
+`sb_publishable_` key, and restart Expo. For GitHub Pages, add both variables
+with the same names in Settings → Secrets and variables → Actions → Variables,
+then run the Pages workflow again. Use the publishable key only.
+
+Supabase stores the account, name and profile photo. Pantry, favorites,
+shopping and activity history stay on the device. Local data deletion in the
+app is separate from Supabase account management.

@@ -1,0 +1,124 @@
+import 'react-native-url-polyfill/auto';
+import { useEffect, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, processLock } from '@supabase/supabase-js';
+
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
+const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+const validUrl = url && !url.includes('YOUR-PROJECT')
+  && /^(https:\/\/[^\s/]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)\/?$/.test(url);
+
+export const supabase = validUrl && key?.startsWith('sb_publishable_') && key !== 'sb_publishable_...'
+  ? createClient(url, key, {
+    auth: {
+      storage: AsyncStorage,
+      storageKey: 'whattocook.auth.v1',
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: Platform.OS === 'web',
+      lock: processLock,
+    },
+  })
+  : null;
+
+export const avatarPath = (id) => `${id}/avatar.jpg`;
+
+async function photoUrl(path) {
+  if (!path) return null;
+  const { data, error } = await supabase.storage.from('avatars').createSignedUrl(path, 900);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+export function useAccount() {
+  const [session, setSession] = useState(null);
+  const [ready, setReady] = useState(!supabase);
+  const [profile, setProfile] = useState(null);
+  const [error, setError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const user = session?.user;
+  const id = user?.id;
+  const current = profile?.id === id ? profile : null;
+  const avatar = current?.avatar_url;
+
+  useEffect(() => {
+    if (!supabase) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      setReady(true);
+    });
+    if (Platform.OS === 'web') return () => subscription.unsubscribe();
+    const foreground = AppState.addEventListener('change', (status) => {
+      if (status === 'active') {
+        supabase.auth.startAutoRefresh();
+        setRevision((value) => value + 1);
+      } else supabase.auth.stopAutoRefresh();
+    });
+    if (AppState.currentState === 'active') supabase.auth.startAutoRefresh();
+    return () => {
+      foreground.remove();
+      subscription.unsubscribe();
+      supabase.auth.stopAutoRefresh();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!id) {
+      setProfile(null);
+      setError('');
+      return;
+    }
+    let active = true;
+    setError('');
+    supabase.from('profiles').select('id,name,avatar_url').eq('id', id).maybeSingle()
+      .then(({ data, error: failure }) => {
+        if (!active) return;
+        if (failure) setError('profileError');
+        else setProfile(data ?? { id, name: '', avatar_url: null });
+      }).catch(() => { if (active) setError('profileError'); });
+    return () => { active = false; };
+  }, [id]);
+
+  const [photo, setPhoto] = useState(null);
+  useEffect(() => {
+    if (!id || avatar !== avatarPath(id)) {
+      setPhoto(null);
+      return;
+    }
+    let active = true;
+    async function refresh() {
+      try {
+        const url = await photoUrl(avatar);
+        if (active) setPhoto({ id, url });
+      } catch {
+        if (active) setPhoto(null);
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 10 * 60 * 1000);
+    return () => { active = false; clearInterval(timer); };
+  }, [id, avatar, revision]);
+
+  async function saveProfile(fields) {
+    const { data, error } = await supabase.from('profiles').upsert({ id, ...fields })
+      .select('id,name,avatar_url').single();
+    if (error) throw error;
+    setProfile(data);
+  }
+
+  async function savePhoto(bytes) {
+    const path = avatarPath(id);
+    const { error } = await supabase.storage.from('avatars').upload(path, bytes, {
+      upsert: true, contentType: 'image/jpeg', cacheControl: '0',
+    });
+    if (error) throw error;
+    await saveProfile({ name: current?.name || user.user_metadata?.name || '', avatar_url: path });
+    setRevision((value) => value + 1);
+  }
+
+  return {
+    ready, user, profile: current, error, saveProfile, savePhoto,
+    photo: photo?.id === id ? photo?.url : null,
+  };
+}

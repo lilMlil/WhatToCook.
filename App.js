@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet,
+  ActivityIndicator, Image, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet,
   Text, TextInput, View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { supabase, useAccount } from './src/account';
+import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
 import {
   assess, availableInventory, initialState, requirementsFor, shoppingFor, validDate,
@@ -266,36 +268,151 @@ function Shopping({ state, stock, update }) {
   );
 }
 
-function Profile({ state, update, reset, openFavorites }) {
+function AuthForm() {
+  const { styles, t } = useContext(Appearance);
+  const [signingUp, setSigningUp] = useState(true);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit() {
+    setMessage('');
+    setError('');
+    if ((signingUp && !name.trim()) || !email.trim() || !password) return setError('accountFields');
+    if (!/^\S+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError('accountEmailError');
+    if (signingUp && password.length < 6) return setError('accountPasswordError');
+    setBusy(true);
+    try {
+      const credentials = { email: email.trim(), password };
+      const { data, error: failure } = signingUp
+        ? await supabase.auth.signUp({ ...credentials, options: { data: { name: name.trim() },
+          emailRedirectTo: Platform.OS === 'web' ? window.location.origin + window.location.pathname : undefined } })
+        : await supabase.auth.signInWithPassword(credentials);
+      if (failure) {
+        setError({
+          invalid_credentials: 'accountCredentialsError', email_not_confirmed: 'accountCheckEmail',
+          weak_password: 'accountPasswordError', user_already_exists: 'accountExists',
+          over_email_send_rate_limit: 'accountRateLimit', over_request_rate_limit: 'accountRateLimit',
+        }[failure.code] ?? 'accountError');
+      } else {
+        setPassword('');
+        if (signingUp && !data.session) setMessage('accountCheckEmail');
+      }
+    } catch {
+      setError('accountError');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={styles.card}>
+      <Text accessibilityRole="header" style={styles.cardTitle}>{t(signingUp ? 'signUp' : 'signIn')}</Text>
+      {signingUp && <Field label={t('profileName')} value={name} onChangeText={setName}
+        editable={!busy} maxLength={40} autoComplete="name" />}
+      <Field label={t('email')} value={email} onChangeText={setEmail} editable={!busy}
+        keyboardType="email-address" autoComplete="email" autoCapitalize="none" />
+      <Field label={t('password')} value={password} onChangeText={setPassword} editable={!busy}
+        autoComplete={signingUp ? 'new-password' : 'current-password'} secureTextEntry />
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+      {!!message && <Text accessibilityLiveRegion="polite" style={styles.body}>{t(message)}</Text>}
+      <Button active disabled={busy} onPress={submit}>{t(signingUp ? 'signUp' : 'signIn')}</Button>
+      <Button disabled={busy} onPress={() => {
+        setSigningUp((value) => !value);
+        setError('');
+        setMessage('');
+        setPassword('');
+      }}>{t(signingUp ? 'switchToSignIn' : 'switchToSignUp')}</Button>
+    </View>
+  );
+}
+
+function AccountEditor({ account, fallback, children }) {
+  const { styles, t } = useContext(Appearance);
+  const savedName = account.profile?.name || account.user.user_metadata?.name || '';
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function run(action, errorKey) {
+    setError('');
+    setBusy(true);
+    try {
+      await action();
+    } catch {
+      setError(errorKey);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={[styles.card, styles.summary]}>
+      <View style={styles.profileHeader}>
+        <View style={styles.avatar} accessible={false}>
+          {account.photo ? <Image source={{ uri: account.photo }} style={styles.avatarPhoto} />
+            : <Text style={styles.avatarSymbol}>{fallback}</Text>}
+        </View>
+        <Text style={[styles.cardTitle, styles.profileName]}>{savedName || t('localProfile')}</Text>
+      </View>
+      <Button disabled={busy || !account.profile} onPress={() => run(async () => {
+        const bytes = await pickAvatar();
+        if (bytes) await account.savePhoto(bytes);
+      }, 'photoError')}>{t('changePhoto')}</Button>
+      <Field label={t('profileName')} value={draft ?? savedName} onChangeText={setDraft}
+        maxLength={40} editable={!busy && !!account.profile} />
+      <Button disabled={busy || !account.profile || !draft?.trim() || draft.trim() === savedName}
+        onPress={() => run(async () => {
+          await account.saveProfile({ name: draft.trim(), avatar_url: account.profile.avatar_url });
+          setDraft(null);
+        }, 'profileError')}>{t('saveName')}</Button>
+      <Text style={styles.label}>{t('email')}</Text>
+      <Text selectable style={styles.body}>{account.user.email}</Text>
+      {!account.photo && children}
+      {!!(error || account.error) && <Text accessibilityRole="alert" style={styles.error}>{t(error || account.error)}</Text>}
+      <Button disabled={busy} onPress={() => run(async () => {
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        if (error) throw error;
+      }, 'accountError')}>{t('signOut')}</Button>
+    </View>
+  );
+}
+
+function Profile({ state, update, reset, openFavorites, account, fallback }) {
   const { styles, t } = useContext(Appearance);
   const { name, avatar } = state.profile;
-  const chosenAvatar = avatars.find(({ id }) => id === avatar) ?? avatars[0];
-
   function updateProfile(changes) {
     update((current) => ({ ...current, profile: { ...current.profile, ...changes } }));
   }
 
+  const avatarChoices = (
+    <>
+      <Text style={styles.label}>{t('avatar')}</Text>
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={t('avatar')}>
+        {avatars.map(({ id, symbol, label }) => (
+          <Button key={id} role="radio" checked={avatar === id} active={avatar === id}
+            accessibilityLabel={t(label)} onPress={() => updateProfile({ avatar: id })}>{symbol}</Button>
+        ))}
+      </View>
+    </>
+  );
+
   return (
     <>
       <Heading>{t('profile')}</Heading>
-      <View style={[styles.card, styles.summary]}>
-        <View style={styles.profileHeader}>
-          <View style={styles.avatar} accessible={false}>
-            <Text style={styles.avatarSymbol}>{chosenAvatar.symbol}</Text>
-          </View>
-          <Text style={[styles.cardTitle, styles.profileName]}>{name.trim() || t('localProfile')}</Text>
+      {!supabase ? (
+        <View style={[styles.card, styles.summary]}>
+          <Text style={styles.body}>{t('accountsUnavailable')}</Text>
+          <Field label={t('profileName')} placeholder={t('profileNamePlaceholder')}
+            value={name} onChangeText={(value) => updateProfile({ name: value })} maxLength={40} />
+          {avatarChoices}
         </View>
-        <Field label={t('profileName')} placeholder={t('profileNamePlaceholder')}
-          value={name} onChangeText={(value) => updateProfile({ name: value })} maxLength={40} />
-        <Text style={styles.label}>{t('avatar')}</Text>
-        <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={t('avatar')}>
-          {avatars.map(({ id, symbol, label }) => (
-            <Button key={id} role="radio" checked={chosenAvatar.id === id}
-              active={chosenAvatar.id === id} accessibilityLabel={t(label)}
-              onPress={() => updateProfile({ avatar: id })}>{symbol}</Button>
-          ))}
-        </View>
-      </View>
+      ) : !account.ready ? <ActivityIndicator accessibilityLabel={t('accountLoading')} />
+        : account.user ? <AccountEditor key={account.user.id} account={account} fallback={fallback}>{avatarChoices}</AccountEditor>
+          : <><AuthForm /><View style={styles.card}>{avatarChoices}</View></>}
       <View style={styles.row}>
         <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
       </View>
@@ -403,6 +520,7 @@ function Preferences({ preferences, setPreferences, error, close }) {
 let preferencesQueue = Promise.resolve();
 
 function Workspace() {
+  const account = useAccount();
   const [preferences, setPreferences] = useState(null);
   const [preferencesError, setPreferencesError] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -490,7 +608,8 @@ function Workspace() {
                 onPress={() => { setSettingsOpen(false); setTab('profile'); }}
                 style={({ pressed }) => [styles.headerCircle, !settingsOpen && tab === 'profile' && styles.headerSelected,
                   pressed && styles.pressed]}>
-                <Text style={styles.headerAvatar}>{profileAvatar.symbol}</Text>
+                {account.photo ? <Image source={{ uri: account.photo }} style={styles.headerPhoto} />
+                  : <Text style={styles.headerAvatar}>{profileAvatar.symbol}</Text>}
               </Pressable>
             </View>
           </View>
@@ -504,7 +623,7 @@ function Workspace() {
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
-                      : <Profile state={state} update={setState} reset={() => setState(initialState)}
+                      : <Profile state={state} update={setState} account={account} fallback={profileAvatar.symbol} reset={() => setState(initialState)}
                         openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">
@@ -534,6 +653,7 @@ const createStyles = (palette) => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', backgroundColor: palette.button },
   headerSelected: { borderColor: palette.accent, backgroundColor: palette.summary },
   headerIcon: { fontSize: 28, lineHeight: 34, color: palette.accent },
+  headerPhoto: { width: 44, height: 44, borderRadius: 22 },
   headerAvatar: { fontSize: 23, lineHeight: 29 },
   pressed: { opacity: 0.75 },
   settingsHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
@@ -557,6 +677,7 @@ const createStyles = (palette) => StyleSheet.create({
   profileName: { flex: 1 },
   avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
     backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
+  avatarPhoto: { width: 62, height: 62, borderRadius: 31 },
   avatarSymbol: { fontSize: 31 },
   cardTitle: { fontSize: 21, fontWeight: '800', color: palette.ink },
   body: { fontSize: 16, lineHeight: 23, color: palette.ink },

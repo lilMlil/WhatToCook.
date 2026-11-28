@@ -266,7 +266,7 @@ function Shopping({ state, stock, update }) {
   );
 }
 
-function Profile({ state, update, reset, openFavorites, openSettings }) {
+function Profile({ state, update, reset, openFavorites }) {
   const { styles, t } = useContext(Appearance);
   const { name, avatar } = state.profile;
   const chosenAvatar = avatars.find(({ id }) => id === avatar) ?? avatars[0];
@@ -298,7 +298,6 @@ function Profile({ state, update, reset, openFavorites, openSettings }) {
       </View>
       <View style={styles.row}>
         <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
-        <Button disabled={!openSettings} onPress={openSettings}>{t('settings')}</Button>
       </View>
       <DataSettings state={state} reset={reset} />
     </>
@@ -503,7 +502,7 @@ function Workspace() {
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
                       : <Profile state={state} update={setState} reset={() => setState(initialState)}
-                        openFavorites={() => setTab('favorites')} openSettings={preferences ? () => setSettingsOpen(true) : undefined} />}
+                        openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">
               {tabs.map((entry) => <Button key={entry} role="tab" active={entry === activeTab} onPress={() => setTab(entry)}>{t(entry)}</Button>)}

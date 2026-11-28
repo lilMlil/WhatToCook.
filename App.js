@@ -369,11 +369,14 @@ function PreferenceTile({ label, symbol, selected, stacked = false, onPress }) {
   );
 }
 
-function Preferences({ preferences, setPreferences, error }) {
+function Preferences({ preferences, setPreferences, error, close }) {
   const { styles, t } = useContext(Appearance);
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Heading>{t('settings')}</Heading>
+      <View style={styles.settingsHeading}>
+        <Heading>{t('settings')}</Heading>
+        <Button onPress={close}>{t('close')}</Button>
+      </View>
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
       <View style={[styles.card, styles.preferenceCard]}>
         <Text accessibilityRole="header" style={styles.preferenceTitle}>{t('appearance')}</Text>
@@ -476,11 +479,11 @@ function Workspace() {
           <View style={styles.brand}>
             <Text style={styles.brandText}>WhatToCook</Text>
             <View style={styles.headerActions}>
-              <Pressable accessibilityRole="button" accessibilityLabel={t(settingsOpen ? 'close' : 'settings')}
+              <Pressable accessibilityRole="button" accessibilityLabel={t('settings')}
                 aria-expanded={settingsOpen} disabled={!preferences} onPress={() => setSettingsOpen((open) => !open)}
                 style={({ pressed }) => [styles.headerCircle, settingsOpen && styles.headerSelected,
                   pressed && styles.pressed, !preferences && styles.disabled]}>
-                <Text style={styles.headerIcon}>{settingsOpen ? '×' : '⚙︎'}</Text>
+                <Text style={styles.headerIcon}>⚙︎</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={t('profile')}
                 aria-pressed={!settingsOpen && tab === 'profile'}
@@ -491,7 +494,7 @@ function Workspace() {
               </Pressable>
             </View>
           </View>
-          {settingsOpen && <Preferences preferences={preferences} setPreferences={changePreferences} error={preferencesError} />}
+          {settingsOpen && <Preferences preferences={preferences} setPreferences={changePreferences} error={preferencesError} close={() => setSettingsOpen(false)} />}
           <View style={settingsOpen ? styles.hidden : styles.page}>
             <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
               {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
@@ -533,7 +536,9 @@ const createStyles = (palette) => StyleSheet.create({
   headerIcon: { fontSize: 28, lineHeight: 34, color: palette.accent },
   headerAvatar: { fontSize: 23, lineHeight: 29 },
   pressed: { opacity: 0.75 },
-  preferenceCard: { padding: 16, gap: 14, borderRadius: 24 },
+  settingsHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+    justifyContent: 'space-between', gap: 8 },
+  preferenceCard: { padding: 16, gap: 16, borderRadius: 26 },
   preferenceTitle: { color: palette.ink, fontSize: 23, fontWeight: '700' },
   preferenceGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   preferenceTile: { width: '48.5%', minHeight: 68, padding: 8, gap: 7, flexDirection: 'row',

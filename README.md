@@ -33,3 +33,10 @@ and use the shopping list. With consent, record each participant's first-use dat
 and whether they used the app again during days 7–13. Report the number who
 returned and the percentage of the original cohort. This version has no automatic
 analytics. Store participants' contact details separately from their responses.
+
+## GitHub Pages
+
+In the repository, open **Settings → Pages** and select **GitHub Actions**
+as the source. Then open **Actions**, select **Deploy WhatToCook to GitHub
+Pages**, and run it from `main`. Later pushes to `main` publish automatically.
+The deployment job shows the public app URL.

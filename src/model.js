@@ -2,24 +2,6 @@ import { ingredients, recipes } from './catalog';
 
 export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, activity: [] };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
-export const nameOf = (key) => ingredients[key]?.[0] ?? key.slice(7);
-export const amountOf = (key, amount) => amount == null ? '' : `${amount} ${ingredients[key]?.[1] ?? 'шт.'}`;
-export const money = (cents) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
-
-export function ingredientMatches(query) {
-  const needle = normalized(query);
-  return Object.entries(ingredients)
-    .filter(([, [name, , , aliases]]) => normalized(`${name} ${aliases}`).includes(needle))
-    .map(([key]) => key);
-}
-
-export function ingredientKey(query) {
-  const needle = normalized(query);
-  return Object.keys(ingredients).find((key) => {
-    const [name, , , aliases] = ingredients[key];
-    return normalized(name) === needle || normalized(aliases).split(' ').includes(needle);
-  }) ?? `custom:${needle}`;
-}
 
 export function validDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

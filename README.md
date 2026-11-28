@@ -3,15 +3,17 @@ The app focuses on budget and waste reduction.
 
 ## First MVP
 
-A Russian-language Expo app for iOS, Android and web. Add a product to the
-pantry, choose a recipe and serving count, then open the combined shopping list.
+An Expo app for iOS, Android and web. It opens in Latvian by default. The settings
+button at the top switches between Latvian, English, Russian and French, and
+between light and dark themes. Add a product to the pantry, choose a recipe and
+serving count, then open the combined shopping list.
 Tick the products you bought and move them into the pantry in one step.
 
 The app contains 24 starter recipes. Prices are illustrative EUR estimates for
 the quantity needed, so actual checkout prices may differ. For an ingredient entered
 without a quantity, the app assumes there is enough. Pantry, favorites, shopping
 and usage history are stored on the device. Export and deletion are available
-under «Данные».
+in My data.
 
 ## Run locally
 

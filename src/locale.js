@@ -1,0 +1,174 @@
+import { ingredients, recipes } from './catalog';
+import { normalized } from './model';
+import { recipeTranslations } from './recipeTranslations';
+
+export const languages = { lv: 'Latviešu', en: 'English', ru: 'Русский', fr: 'Français' };
+
+const messages = {
+  settings: ['Iestatījumi', 'Settings', 'Настройки', 'Paramètres'],
+  close: ['Aizvērt', 'Close', 'Закрыть', 'Fermer'],
+  theme: ['Tēma', 'Theme', 'Тема', 'Thème'],
+  light: ['Gaiša', 'Light', 'Светлая', 'Clair'],
+  dark: ['Tumša', 'Dark', 'Тёмная', 'Sombre'],
+  language: ['Valoda', 'Language', 'Язык', 'Langue'],
+  pantry: ['Krājumi', 'Pantry', 'Запасы', 'Réserves'],
+  recipes: ['Receptes', 'Recipes', 'Рецепты', 'Recettes'],
+  shopping: ['Pirkumi', 'Shopping', 'Покупки', 'Courses'],
+  data: ['Mani dati', 'My data', 'Мои данные', 'Mes données'],
+  atHome: ['Kas ir mājās?', 'What’s at home?', 'Что есть дома?', 'Qu’y a-t-il à la maison ?'],
+  product: ['Produkts', 'Ingredient', 'Продукт', 'Ingrédient'],
+  exampleProduct: ['Piemēram, kartupeļi', 'For example, potatoes', 'Например, картофель', 'Par exemple, pommes de terre'],
+  quantity: ['Daudzums ({0}, pēc izvēles)', 'Quantity ({0}, optional)', 'Количество ({0}, необязательно)', 'Quantité ({0}, facultatif)'],
+  useByField: ['Derīgs līdz (pēc izvēles)', 'Use by (optional)', 'Годен до (необязательно)', 'À utiliser avant (facultatif)'],
+  dateFormat: ['GGGG-MM-DD', 'YYYY-MM-DD', 'ГГГГ-ММ-ДД', 'AAAA-MM-JJ'],
+  productError: ['Ievadi produkta nosaukumu.', 'Enter an ingredient name.', 'Введите название продукта.', 'Saisissez un nom d’ingrédient.'],
+  quantityError: ['Ievadi daudzumu, kas lielāks par nulli.', 'Enter a quantity greater than zero.', 'Введите количество больше нуля.', 'Saisissez une quantité supérieure à zéro.'],
+  dateError: ['Ievadi datumu formātā {0}.', 'Enter a date in {0} format.', 'Введите дату в формате {0}.', 'Saisissez une date au format {0}.'],
+  add: ['Pievienot krājumiem', 'Add to pantry', 'Добавить в запасы', 'Ajouter aux réserves'],
+  myPantry: ['Mani krājumi', 'My pantry', 'Мои запасы', 'Mes réserves'],
+  emptyPantry: ['Pievieno produktus, lai redzētu, ko vari pagatavot.', 'Add ingredients to see what you can cook.', 'Добавьте продукты, чтобы увидеть, что можно приготовить.', 'Ajoutez des ingrédients pour voir quoi cuisiner.'],
+  expired: ['Derīguma termiņš beidzies', 'Expired', 'Срок истёк', 'Périmé'],
+  useBy: ['Derīgs līdz', 'Use by', 'Годен до', 'À utiliser avant'],
+  used: ['Izlietots', 'Used', 'Использовано', 'Utilisé'],
+  discarded: ['Izmests', 'Discarded', 'Выброшено', 'Jeté'],
+  cook: ['Ko pagatavot?', 'What to cook?', 'Что приготовить?', 'Que cuisiner ?'],
+  suggestions: ['Ieteikumi', 'Suggestions', 'Подборка', 'Suggestions'],
+  favorites: ['Izlase', 'Favorites', 'Избранное', 'Favoris'],
+  search: ['Meklēt pēc nosaukuma', 'Search by name', 'Поиск по названию', 'Rechercher par nom'],
+  exampleRecipe: ['Piemēram, zupa', 'For example, soup', 'Например, суп', 'Par exemple, soupe'],
+  cookTime: ['Pagatavošanas laiks', 'Cooking time', 'Время приготовления', 'Temps de préparation'],
+  upTo: ['Līdz {0} min', 'Up to {0} min', 'До {0} мин', 'Jusqu’à {0} min'],
+  anyTime: ['Jebkurš', 'Any', 'Любое', 'Tous'],
+  servings: ['Porcijas', 'Servings', 'Порции', 'Portions'],
+  servingCount: ['Porcijas: {0}', 'Servings: {0}', 'Порции: {0}', 'Portions : {0}'],
+  budget: ['Budžets trūkstošajiem produktiem, €', 'Budget for missing ingredients, €', 'Бюджет на недостающее, €', 'Budget pour les ingrédients manquants, €'],
+  unlimited: ['Bez ierobežojuma', 'No limit', 'Без ограничения', 'Sans limite'],
+  budgetError: ['Ievadi skaitli, kas nav mazāks par nulli.', 'Enter a number of zero or more.', 'Введите число от 0.', 'Saisissez un nombre égal ou supérieur à zéro.'],
+  noRecipes: ['Šiem filtriem neatbilst neviena recepte.', 'No recipes match these filters.', 'По этим фильтрам блюд нет.', 'Aucune recette ne correspond à ces filtres.'],
+  minutes: ['{0} min', '{0} min', '{0} мин', '{0} min'],
+  buyCost: ['Pirkumiem aptuveni {0}', 'About {0} to buy', 'Докупить примерно на {0}', 'Environ {0} d’achats'],
+  canCook: ['Var pagatavot no krājumiem', 'Ready to cook from your pantry', 'Можно приготовить из запасов', 'À cuisiner avec vos réserves'],
+  have: ['Ir mājās', 'On hand', 'Есть дома', 'Déjà disponibles'],
+  none: ['Nav krājumos', 'Nothing on hand', 'Нет в запасах', 'Rien en réserve'],
+  toBuy: ['Jānopērk', 'To buy', 'Докупить', 'À acheter'],
+  haveAll: ['Viss ir mājās', 'Nothing to buy', 'Всё есть', 'Rien à acheter'],
+  staples: ['Ūdens, sāls un eļļa ir pamata krājumi.', 'Water, salt and oil are considered pantry staples.', 'Вода, соль и масло считаются базовыми запасами.', 'L’eau, le sel et l’huile sont considérés comme des produits de base.'],
+  hideRecipe: ['Paslēpt recepti', 'Hide recipe', 'Скрыть рецепт', 'Masquer la recette'],
+  showRecipe: ['Kā pagatavot', 'How to cook', 'Как приготовить', 'Voir la préparation'],
+  unFavorite: ['Izņemt no izlases', 'Remove from favorites', 'Убрать из избранного', 'Retirer des favoris'],
+  favorite: ['Pievienot izlasei', 'Add to favorites', 'В избранное', 'Ajouter aux favoris'],
+  unPlan: ['Izņemt no pirkumu plāna', 'Remove from shopping plan', 'Убрать из плана покупок', 'Retirer du plan de courses'],
+  plan: ['Pievienot pirkumu plānam', 'Add to shopping plan', 'Добавить в план покупок', 'Ajouter au plan de courses'],
+  more: ['Rādīt vēl', 'Show more', 'Показать ещё', 'Afficher plus'],
+  shoppingList: ['Pirkumu saraksts', 'Shopping list', 'Список покупок', 'Liste de courses'],
+  estimatedTotal: ['Aptuvenā summa', 'Estimated total', 'Ориентировочная сумма', 'Total estimé'],
+  shoppingSummary: ['Ēdieni plānā: {0} · Jānopērk: {1}', 'Planned meals: {0} · Ingredients to buy: {1}', 'Блюда в плане: {0} · Докупить продуктов: {1}', 'Repas prévus : {0} · Ingrédients à acheter : {1}'],
+  noPlan: ['Pievieno ēdienus sadaļā «Receptes».', 'Add meals from the Recipes tab.', 'Добавьте блюда из вкладки «Рецепты».', 'Ajoutez des plats depuis l’onglet Recettes.'],
+  noShopping: ['Visi plānam vajadzīgie produkti jau ir krājumos.', 'Everything on the plan is already in your pantry.', 'Все продукты для плана уже в запасах.', 'Tous les ingrédients prévus sont déjà dans vos réserves.'],
+  estimate: ['Aptuveni {0}', 'About {0}', 'Примерно {0}', 'Environ {0}'],
+  transfer: ['Pārvietot atzīmēto uz krājumiem', 'Move checked items to pantry', 'Перенести отмеченное в запасы', 'Ajouter les achats cochés aux réserves'],
+  plannedMeals: ['Ēdieni plānā', 'Planned meals', 'Блюда в плане', 'Repas prévus'],
+  removeMeal: ['Izņemt no plāna: {0}', 'Remove from plan: {0}', 'Убрать из плана: {0}', 'Retirer du plan : {0}'],
+  localData: ['Krājumi, izlase, pirkumi un lietošanas vēsture tiek glabāti šajā ierīcē.', 'Pantry, favorites, shopping and usage history are stored on this device.', 'Запасы, избранное, покупки и история использования хранятся на этом устройстве.', 'Les réserves, favoris, courses et l’historique sont stockés sur cet appareil.'],
+  export: ['Eksportēt datus', 'Export data', 'Экспортировать данные', 'Exporter les données'],
+  exportError: ['Neizdevās eksportēt datus.', 'Could not export data.', 'Не удалось экспортировать данные.', 'Impossible d’exporter les données.'],
+  resetWarning: ['Visi lietotnes dati šajā ierīcē tiks dzēsti.', 'All app data on this device will be deleted.', 'Все данные приложения на этом устройстве будут удалены.', 'Toutes les données de l’application sur cet appareil seront supprimées.'],
+  resetAll: ['Dzēst visus datus', 'Delete all data', 'Удалить все данные', 'Supprimer toutes les données'],
+  cancel: ['Atcelt', 'Cancel', 'Отмена', 'Annuler'],
+  reset: ['Dzēst datus', 'Delete data', 'Удалить данные', 'Supprimer les données'],
+  readError: ['Neizdevās ielādēt saglabātos datus.', 'Could not load saved data.', 'Не удалось прочитать сохранённые данные.', 'Impossible de charger les données enregistrées.'],
+  writeError: ['Neizdevās saglabāt izmaiņas ierīcē.', 'Could not save changes on this device.', 'Не удалось сохранить изменения на устройстве.', 'Impossible d’enregistrer les modifications sur cet appareil.'],
+  retry: ['Mēģināt vēlreiz', 'Retry', 'Повторить', 'Réessayer'],
+  loading: ['Notiek krājumu ielāde', 'Loading pantry', 'Загрузка запасов', 'Chargement des réserves'],
+};
+
+const ingredientNames = {
+  egg: ['Olas', 'Eggs', 'Œufs'],
+  tomato: ['Tomāti', 'Tomatoes', 'Tomates'],
+  onion: ['Sīpoli', 'Onions', 'Oignons'],
+  potato: ['Kartupeļi', 'Potatoes', 'Pommes de terre'],
+  carrot: ['Burkāni', 'Carrots', 'Carottes'],
+  rice: ['Rīsi', 'Rice', 'Riz'],
+  pasta: ['Makaroni', 'Pasta', 'Pâtes'],
+  lentil: ['Lēcas', 'Lentils', 'Lentilles'],
+  beans: ['Konservētas pupiņas', 'Canned beans', 'Haricots en conserve'],
+  chickpea: ['Konservēti turku zirņi', 'Canned chickpeas', 'Pois chiches en conserve'],
+  bread: ['Maize', 'Bread', 'Pain'],
+  cheese: ['Siers', 'Cheese', 'Fromage'],
+  milk: ['Piens', 'Milk', 'Lait'],
+  yogurt: ['Dabīgais jogurts', 'Plain yogurt', 'Yaourt nature'],
+  oats: ['Auzu pārslas', 'Rolled oats', 'Flocons d’avoine'],
+  apple: ['Āboli', 'Apples', 'Pommes'],
+  cucumber: ['Gurķi', 'Cucumbers', 'Concombres'],
+  cabbage: ['Kāposti', 'Cabbage', 'Chou'],
+  peas: ['Saldēti zirnīši', 'Frozen peas', 'Petits pois surgelés'],
+  pepper: ['Paprika', 'Bell pepper', 'Poivron'],
+  chicken: ['Vistas fileja', 'Chicken breast', 'Filet de poulet'],
+  tuna: ['Konservēts tuncis', 'Canned tuna', 'Thon en conserve'],
+  lemon: ['Citrons', 'Lemon', 'Citron'],
+  flour: ['Milti', 'Flour', 'Farine'],
+  banana: ['Banāni', 'Bananas', 'Bananes'],
+};
+
+const aliases = {
+  egg: ['ola', 'egg', 'œuf', 'oeuf', 'oeufs'],
+  tomato: ['tomāts', 'tomate'],
+  onion: ['sīpols', 'oignon'],
+  potato: ['kartupelis', 'potatoes', 'pomme de terre'],
+  carrot: ['burkāns', 'carotte'],
+  lentil: ['lēca', 'lentille'],
+  beans: ['pupiņas', 'haricots'],
+  chickpea: ['turku zirņi', 'pois chiches'],
+  yogurt: ['jogurts', 'yogurt', 'yaourt'],
+  oats: ['oats', 'avoine'],
+  apple: ['ābols', 'pomme'],
+  cucumber: ['gurķis', 'concombre'],
+  peas: ['zirņi', 'petits pois'],
+  chicken: ['vista', 'poulet'],
+  tuna: ['tuncis', 'thon'],
+  banana: ['banāns', 'banane'],
+};
+
+export function searchKey(value) {
+  return normalized(value).replace(/œ/g, 'oe').normalize('NFD').replace(/([a-z])[\u0300-\u036f]+/g, '$1').normalize('NFC');
+}
+
+const searchNames = Object.fromEntries(Object.entries(ingredients).map(([key, [name, , , existing]]) => [
+  key, [name, ...ingredientNames[key], ...existing.split(' '), ...(aliases[key] ?? [])].map(searchKey),
+]));
+
+const unitLabels = {
+  'г': ['g', 'g', 'г', 'g'],
+  'мл': ['ml', 'ml', 'мл', 'ml'],
+  'шт.': ['gab.', 'pcs', 'шт.', 'pièces'],
+  'ломт.': ['šķēles', 'slices', 'ломт.', 'tranches'],
+};
+
+export function createLocale(language) {
+  const index = Object.keys(languages).indexOf(language);
+  const t = (key, ...values) => messages[key][index].replace(/\{(\d+)\}/g, (_, number) => values[number]);
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
+  const price = new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' });
+  const unitOf = (key) => unitLabels[ingredients[key]?.[1] ?? 'шт.'][index];
+
+  return {
+    t, unitOf,
+    nameOf: (key) => ingredients[key]
+      ? language === 'ru' ? ingredients[key][0] : ingredientNames[key][language === 'fr' ? 2 : index]
+      : key.slice(7),
+    amountOf: (key, amount) => `${number.format(amount)} ${unitOf(key)}`,
+    money: (cents) => price.format(cents / 100),
+    ingredientKey: (query) => {
+      const needle = searchKey(query);
+      return Object.keys(searchNames).find((key) => searchNames[key].includes(needle)) ?? `custom:${normalized(query)}`;
+    },
+    ingredientMatches: (query) => {
+      const needle = searchKey(query);
+      return Object.keys(searchNames).filter((key) => searchNames[key].some((name) => name.includes(needle)));
+    },
+    recipes: language === 'ru' ? recipes : recipes.map((recipe) => {
+      const [title, instructions] = recipeTranslations[language][recipe.id - 1];
+      return { ...recipe, title, instructions };
+    }),
+  };
+}

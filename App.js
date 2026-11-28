@@ -1,25 +1,39 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet,
   Text, TextInput, View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { ingredients, recipes } from './src/catalog';
+import { createLocale, languages, searchKey } from './src/locale';
 import {
-  amountOf, assess, availableInventory, ingredientKey, ingredientMatches, initialState, money,
-  nameOf, normalized, requirementsFor, shoppingFor, validDate,
+  assess, availableInventory, initialState, requirementsFor, shoppingFor, validDate,
 } from './src/model';
 
 const storageKey = 'whattocook.v1';
-const tabs = ['Запасы', 'Рецепты', 'Покупки', 'Данные'];
-const green = '#214d36';
-const ink = '#21382a';
+const preferencesKey = 'whattocook.preferences.v1';
+const tabs = ['pantry', 'recipes', 'shopping', 'data'];
+const defaults = { language: 'lv', theme: 'light' };
+const Appearance = createContext(null);
 
-function Button({ children, onPress, active = false, disabled = false, accessibilityLabel, role = 'button', checked }) {
+const palettes = {
+  light: {
+    canvas: '#fff3e8', surface: '#fffaf5', border: '#e9c8ad', ink: '#382218',
+    accent: '#a43915', active: '#ab3814', onActive: '#fffaf5', button: '#fbe1cd',
+    input: '#9b6750', placeholder: '#755847', error: '#9b2524', summary: '#ffdcc0',
+  },
+  dark: {
+    canvas: '#21150f', surface: '#302018', border: '#654634', ink: '#fff0e4',
+    accent: '#ffad75', active: '#ff9a57', onActive: '#32190d', button: '#503324',
+    input: '#ab785c', placeholder: '#d3ac95', error: '#ffabab', summary: '#48291a',
+  },
+};
+
+function Button({ children, onPress, active = false, disabled = false, accessibilityLabel, role = 'button', checked, expanded }) {
+  const { styles } = useContext(Appearance);
   return (
     <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled, selected: role === 'tab' ? active : undefined, checked }}
+      accessibilityState={{ disabled, selected: role === 'tab' ? active : undefined, checked, expanded }}
       disabled={disabled} onPress={onPress}
       style={[styles.button, active && styles.active, disabled && styles.disabled]}>
       <Text style={[styles.buttonText, active && styles.activeText]}>{children}</Text>
@@ -28,15 +42,17 @@ function Button({ children, onPress, active = false, disabled = false, accessibi
 }
 
 function Field({ label, ...props }) {
+  const { styles, palette } = useContext(Appearance);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput {...props} accessibilityLabel={label} style={styles.input} placeholderTextColor="#646f63" />
+      <TextInput {...props} accessibilityLabel={label} style={styles.input} placeholderTextColor={palette.placeholder} />
     </View>
   );
 }
 
 function Pantry({ inventory, update, today }) {
+  const { styles, t, nameOf, amountOf, ingredientKey, ingredientMatches, unitOf } = useContext(Appearance);
   const [query, setQuery] = useState('');
   const [amount, setAmount] = useState('');
   const [useBy, setUseBy] = useState('');
@@ -46,11 +62,11 @@ function Pantry({ inventory, update, today }) {
 
   function add() {
     const quantity = amount.trim() ? Number(amount.trim().replace(',', '.')) : null;
-    if (!query.trim()) return setError('Введите название продукта.');
+    if (!query.trim()) return setError('productError');
     if (quantity !== null && (!Number.isFinite(quantity) || quantity <= 0)) {
-      return setError('Введите количество больше нуля.');
+      return setError('quantityError');
     }
-    if (useBy.trim() && !validDate(useBy.trim())) return setError('Введите дату в формате ГГГГ-ММ-ДД.');
+    if (useBy.trim() && !validDate(useBy.trim())) return setError('dateError');
     const item = { id: newId(), key, amount: quantity, useBy: useBy.trim() };
     update((state) => ({ ...state, inventory: [...state.inventory, item] }));
     setQuery('');
@@ -69,32 +85,32 @@ function Pantry({ inventory, update, today }) {
 
   return (
     <>
-      <Heading>Что есть дома?</Heading>
+      <Heading>{t('atHome')}</Heading>
       <View style={styles.card}>
-        <Field label="Продукт" value={query} onChangeText={setQuery} placeholder="Например, картофель" maxLength={80} />
+        <Field label={t('product')} value={query} onChangeText={setQuery} placeholder={t('exampleProduct')} maxLength={80} />
         <View style={styles.row}>
           {matches.map((match) => <Button key={match} active={query === nameOf(match)}
             onPress={() => setQuery(nameOf(match))}>{nameOf(match)}</Button>)}
         </View>
-        <Field label={`Количество, ${ingredients[key]?.[1] ?? 'шт.'} (необязательно)`}
+        <Field label={t('quantity', unitOf(key))}
           value={amount} onChangeText={setAmount} keyboardType="decimal-pad" maxLength={9} />
-        <Field label="Годен до (необязательно)" placeholder="ГГГГ-ММ-ДД"
+        <Field label={t('useByField')} placeholder={t('dateFormat')}
           value={useBy} onChangeText={setUseBy} maxLength={10} />
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-        <Button active onPress={add}>Добавить в запасы</Button>
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{t(error, t('dateFormat'))}</Text> : null}
+        <Button active onPress={add}>{t('add')}</Button>
       </View>
-      <Heading>Мои запасы</Heading>
-      {!inventory.length && <Text style={styles.body}>Добавьте продукты, чтобы увидеть, что можно приготовить.</Text>}
+      <Heading>{t('myPantry')}</Heading>
+      {!inventory.length && <Text style={styles.body}>{t('emptyPantry')}</Text>}
       {[...inventory].sort((a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999')).map((item) => (
         <View key={item.id} style={styles.card}>
           <Text style={styles.cardTitle}>{nameOf(item.key)}</Text>
           {item.amount !== null && <Text style={styles.body}>{amountOf(item.key, item.amount)}</Text>}
           {!!item.useBy && <Text style={item.useBy < today ? styles.error : styles.body}>
-            {item.useBy < today ? 'Срок истёк' : 'Годен до'} · {item.useBy}
+            {item.useBy < today ? t('expired') : t('useBy')} · {item.useBy}
           </Text>}
           <View style={styles.row}>
-            <Button accessibilityLabel={`Использовано: ${nameOf(item.key)}`} onPress={() => remove(item, 'used')}>Использовано</Button>
-            <Button accessibilityLabel={`Выброшено: ${nameOf(item.key)}`} onPress={() => remove(item, 'discarded')}>Выброшено</Button>
+            <Button accessibilityLabel={`${t('used')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'used')}>{t('used')}</Button>
+            <Button accessibilityLabel={`${t('discarded')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'discarded')}>{t('discarded')}</Button>
           </View>
         </View>
       ))}
@@ -103,6 +119,7 @@ function Pantry({ inventory, update, today }) {
 }
 
 function Suggestions({ stock, state, update }) {
+  const { styles, t, money, recipes } = useContext(Appearance);
   const [minutes, setMinutes] = useState(null);
   const [servings, setServings] = useState(2);
   const [budget, setBudget] = useState('');
@@ -117,7 +134,7 @@ function Suggestions({ stock, state, update }) {
   })).filter((recipe) => (!minutes || recipe.minutes <= minutes)
     && validBudget && recipe.cents <= Math.round(maxPrice * 100)
     && (!saved || state.favorites.includes(recipe.id))
-    && normalized(recipe.title).includes(normalized(query)))
+    && searchKey(recipe.title).includes(searchKey(query)))
     .sort((a, b) => a.missing.length - b.missing.length || b.have.length - a.have.length
       || a.cents - b.cents || a.minutes - b.minutes);
   const shown = saved ? matches : matches.slice(0, limit);
@@ -132,65 +149,67 @@ function Suggestions({ stock, state, update }) {
 
   return (
     <>
-      <Heading>Что приготовить?</Heading>
+      <Heading>{t('cook')}</Heading>
       <View style={styles.card}>
         <View style={styles.row}>
-          <Button active={!saved} onPress={() => setSaved(false)}>Подборка</Button>
-          <Button active={saved} onPress={() => setSaved(true)}>Избранное · {state.favorites.length}/20</Button>
+          <Button active={!saved} onPress={() => setSaved(false)}>{t('suggestions')}</Button>
+          <Button active={saved} onPress={() => setSaved(true)}>{t('favorites')} · {state.favorites.length}/20</Button>
         </View>
-        <Field label="Поиск по названию" value={query} placeholder="Например, суп"
+        <Field label={t('search')} value={query} placeholder={t('exampleRecipe')}
           onChangeText={(text) => { setQuery(text); setLimit(5); }} />
-        <Text style={styles.label}>Время приготовления</Text>
+        <Text style={styles.label}>{t('cookTime')}</Text>
         <View style={styles.row}>
           {[null, 15, 25, 35].map((limit) => <Button key={limit ?? 'all'} active={minutes === limit}
-            onPress={() => setMinutes(limit)}>{limit ? `До ${limit} мин` : 'Любое'}</Button>)}
+            onPress={() => setMinutes(limit)}>{limit ? t('upTo', limit) : t('anyTime')}</Button>)}
         </View>
-        <Text style={styles.label}>Порции</Text>
+        <Text style={styles.label}>{t('servings')}</Text>
         <View style={styles.row}>
           {[1, 2, 3, 4, 5, 6].map((count) => <Button key={count} active={count === servings}
-            accessibilityLabel={`${count} порций`} onPress={() => setServings(count)}>{count}</Button>)}
+            accessibilityLabel={t('servingCount', count)} onPress={() => setServings(count)}>{count}</Button>)}
         </View>
-        <Field label="Бюджет на недостающее, €" placeholder="Без ограничения" value={budget}
+        <Field label={t('budget')} placeholder={t('unlimited')} value={budget}
           keyboardType="decimal-pad" onChangeText={setBudget} maxLength={9} />
-        {!validBudget && <Text accessibilityRole="alert" style={styles.error}>Введите число от 0.</Text>}
+        {!validBudget && <Text accessibilityRole="alert" style={styles.error}>{t('budgetError')}</Text>}
       </View>
-      {shown.length === 0 && <Text style={styles.body}>По этим фильтрам блюд нет.</Text>}
+      {shown.length === 0 && <Text style={styles.body}>{t('noRecipes')}</Text>}
       {shown.map((recipe) => {
         const planned = state.meals.some((meal) => meal.id === recipe.id);
         const isFavorite = state.favorites.includes(recipe.id);
         return (
           <View key={recipe.id} style={styles.card}>
             <Text style={styles.cardTitle}>{recipe.title}</Text>
-            <Text style={styles.meta}>{recipe.minutes} мин · {recipe.missing.length ? `Докупить примерно на ${money(recipe.cents)}` : 'Можно приготовить из запасов'}</Text>
-            <IngredientLine label="Есть дома" items={recipe.have} empty="Нет в запасах" />
-            <IngredientLine label="Докупить" items={recipe.missing} empty="Всё есть" />
-            {expanded === recipe.id && <Text style={styles.body}>{recipe.instructions} Вода, соль и масло считаются базовыми запасами.</Text>}
+            <Text style={styles.meta}>{t('minutes', recipe.minutes)} · {recipe.missing.length ? t('buyCost', money(recipe.cents)) : t('canCook')}</Text>
+            <IngredientLine label={t('have')} items={recipe.have} empty={t('none')} />
+            <IngredientLine label={t('toBuy')} items={recipe.missing} empty={t('haveAll')} />
+            {expanded === recipe.id && <Text style={styles.body}>{recipe.instructions} {t('staples')}</Text>}
             <View style={styles.row}>
               <Button onPress={() => setExpanded(expanded === recipe.id ? null : recipe.id)}>
-                {expanded === recipe.id ? 'Скрыть рецепт' : 'Как приготовить'}
+                {expanded === recipe.id ? t('hideRecipe') : t('showRecipe')}
               </Button>
               <Button active={isFavorite} disabled={!isFavorite && state.favorites.length >= 20}
-                onPress={() => favorite(recipe.id)}>{isFavorite ? 'Убрать из избранного' : 'В избранное'}</Button>
+                onPress={() => favorite(recipe.id)}>{isFavorite ? t('unFavorite') : t('favorite')}</Button>
             </View>
             <Button active={!planned} onPress={() => update((current) => ({
               ...current, checked: {}, meals: current.meals.some((meal) => meal.id === recipe.id)
                 ? current.meals.filter((meal) => meal.id !== recipe.id)
                 : [...current.meals, { id: recipe.id, servings }],
-            }))}>{planned ? 'Убрать из плана покупок' : 'Добавить в план покупок'}</Button>
+            }))}>{planned ? t('unPlan') : t('plan')}</Button>
           </View>
         );
       })}
-      {!saved && shown.length < matches.length && <Button onPress={() => setLimit(limit + 5)}>Показать ещё</Button>}
+      {!saved && shown.length < matches.length && <Button onPress={() => setLimit(limit + 5)}>{t('more')}</Button>}
     </>
   );
 }
 
 function IngredientLine({ label, items, empty }) {
+  const { styles, nameOf, amountOf } = useContext(Appearance);
   return <Text style={styles.body}><Text style={styles.label}>{label} · </Text>{items.length
     ? items.map(({ key, amount }) => `${nameOf(key)} (${amountOf(key, amount)})`).join(', ') : empty}</Text>;
 }
 
 function Shopping({ state, stock, update }) {
+  const { styles, t, money, nameOf, amountOf, recipes } = useContext(Appearance);
   const list = shoppingFor(state.meals, stock);
   const selected = list.missing.filter((item) => state.checked[item.key] === item.amount);
   const selectedKeys = new Set(selected.map((item) => item.key));
@@ -206,31 +225,31 @@ function Shopping({ state, stock, update }) {
 
   return (
     <>
-      <Heading>Список покупок</Heading>
+      <Heading>{t('shoppingList')}</Heading>
       <View style={[styles.card, styles.summary]}>
-        <Text style={styles.label}>Ориентировочная сумма</Text>
+        <Text style={styles.label}>{t('estimatedTotal')}</Text>
         <Text style={styles.total}>{money(list.cents)}</Text>
-        <Text style={styles.body}>{state.meals.length} блюд в плане · {list.missing.length} продуктов докупить</Text>
+        <Text style={styles.body}>{t('shoppingSummary', state.meals.length, list.missing.length)}</Text>
       </View>
-      {!state.meals.length && <Text style={styles.body}>Добавьте блюда из вкладки «Рецепты».</Text>}
-      {!!state.meals.length && !list.missing.length && <Text style={styles.body}>Все продукты для плана уже в запасах.</Text>}
+      {!state.meals.length && <Text style={styles.body}>{t('noPlan')}</Text>}
+      {!!state.meals.length && !list.missing.length && <Text style={styles.body}>{t('noShopping')}</Text>}
       {list.missing.map(({ key, amount, cents }) => (
         <View key={key} style={styles.card}>
           <Button role="checkbox" checked={selectedKeys.has(key)} active={selectedKeys.has(key)}
             onPress={() => update((current) => ({
               ...current, checked: { ...current.checked, [key]: selectedKeys.has(key) ? null : amount },
             }))}>{selectedKeys.has(key) ? '✓ ' : '○ '}{nameOf(key)} · {amountOf(key, amount)}</Button>
-          <Text style={styles.body}>Примерно {money(cents)}</Text>
+          <Text style={styles.body}>{t('estimate', money(cents))}</Text>
         </View>
       ))}
-      {!!list.missing.length && <Button active disabled={!selected.length} onPress={transfer}>Перенести отмеченное в запасы</Button>}
+      {!!list.missing.length && <Button active disabled={!selected.length} onPress={transfer}>{t('transfer')}</Button>}
       {!!state.meals.length && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Блюда в плане</Text>
+          <Text style={styles.cardTitle}>{t('plannedMeals')}</Text>
           {state.meals.map((meal) => (
-            <Button key={meal.id} accessibilityLabel={`Убрать из плана: ${recipes.find(({ id }) => id === meal.id).title}`}
+            <Button key={meal.id} accessibilityLabel={t('removeMeal', recipes.find(({ id }) => id === meal.id).title)}
               onPress={() => update((current) => ({ ...current, checked: {}, meals: current.meals.filter(({ id }) => id !== meal.id) }))}>
-              {recipes.find(({ id }) => id === meal.id).title} · {meal.servings} порц. ×
+              {recipes.find(({ id }) => id === meal.id).title} · {t('servingCount', meal.servings)} ×
             </Button>
           ))}
         </View>
@@ -240,6 +259,7 @@ function Shopping({ state, stock, update }) {
 }
 
 function DataSettings({ state, reset }) {
+  const { styles, t } = useContext(Appearance);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState('');
 
@@ -257,24 +277,24 @@ function DataSettings({ state, reset }) {
         await Share.share({ message });
       }
     } catch {
-      setError('Не удалось экспортировать данные.');
+      setError('exportError');
     }
   }
 
   return (
     <>
-      <Heading>Мои данные</Heading>
+      <Heading>{t('data')}</Heading>
       <View style={styles.card}>
-        <Text style={styles.body}>Запасы, избранное, покупки и история использования хранятся на этом устройстве.</Text>
-        <Button onPress={exportData}>Экспортировать данные</Button>
+        <Text style={styles.body}>{t('localData')}</Text>
+        <Button onPress={exportData}>{t('export')}</Button>
         {confirm ? <>
-          <Text style={styles.error}>Все данные приложения на этом устройстве будут удалены.</Text>
+          <Text style={styles.error}>{t('resetWarning')}</Text>
           <View style={styles.row}>
-            <Button onPress={() => { reset(); setConfirm(false); }}>Удалить все данные</Button>
-            <Button onPress={() => setConfirm(false)}>Отмена</Button>
+            <Button onPress={() => { reset(); setConfirm(false); }}>{t('resetAll')}</Button>
+            <Button onPress={() => setConfirm(false)}>{t('cancel')}</Button>
           </View>
-        </> : <Button onPress={() => setConfirm(true)}>Удалить данные</Button>}
-        {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        </> : <Button onPress={() => setConfirm(true)}>{t('reset')}</Button>}
+        {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
       </View>
     </>
   );
@@ -285,14 +305,89 @@ function newId() {
 }
 
 function Heading({ children }) {
+  const { styles } = useContext(Appearance);
   return <Text accessibilityRole="header" style={styles.heading}>{children}</Text>;
 }
 
 let writeQueue = Promise.resolve();
 
+function Preferences({ preferences, setPreferences, error }) {
+  const { styles, t } = useContext(Appearance);
+  return (
+    <ScrollView contentContainerStyle={styles.content}>
+      <Heading>{t('settings')}</Heading>
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('theme')}</Text>
+        <View style={styles.row}>
+          {Object.keys(palettes).map((theme) => (
+            <Button key={theme} role="radio" checked={preferences.theme === theme}
+              active={preferences.theme === theme} onPress={() => setPreferences({ ...preferences, theme })}>
+              {t(theme)}
+            </Button>
+          ))}
+        </View>
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('language')}</Text>
+        <View style={styles.row}>
+          {Object.entries(languages).map(([language, label]) => (
+            <Button key={language} role="radio" checked={preferences.language === language}
+              active={preferences.language === language} onPress={() => setPreferences({ ...preferences, language })}>
+              {label}
+            </Button>
+          ))}
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+let preferencesQueue = Promise.resolve();
+
 function Workspace() {
+  const [preferences, setPreferences] = useState(null);
+  const [preferencesError, setPreferencesError] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { language, theme } = preferences ?? defaults;
+  const palette = palettes[theme];
+  const locale = useMemo(() => createLocale(language), [language]);
+  const styles = useMemo(() => createStyles(palette), [palette]);
+  const { t } = locale;
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(preferencesKey).then((stored) => {
+      if (!active) return;
+      const saved = stored ? JSON.parse(stored) : defaults;
+      setPreferences({
+        language: Object.hasOwn(languages, saved?.language) ? saved.language : defaults.language,
+        theme: Object.hasOwn(palettes, saved?.theme) ? saved.theme : defaults.theme,
+      });
+    }).catch(() => {
+      if (!active) return;
+      setPreferences(defaults);
+      setPreferencesError('readError');
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      document.documentElement.lang = language;
+      document.documentElement.style.colorScheme = theme;
+    }
+  }, [language, theme]);
+
+  function changePreferences(next) {
+    setPreferences(next);
+    preferencesQueue = preferencesQueue.then(() => AsyncStorage.setItem(preferencesKey, JSON.stringify(next)))
+      .then(() => setPreferencesError(''))
+      .catch(() => setPreferencesError('writeError'));
+  }
+
   const [state, setState] = useState(null);
-  const [tab, setTab] = useState('Запасы');
+  const [tab, setTab] = useState('pantry');
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
@@ -300,7 +395,7 @@ function Workspace() {
     AsyncStorage.getItem(storageKey).then((stored) => {
       if (active) setState(stored ? { ...initialState, ...JSON.parse(stored) } : initialState);
     }).catch(() => {
-      if (active) setError('Не удалось прочитать сохранённые данные.');
+      if (active) setError('readError');
     });
     return () => { active = false; };
   }, [loadAttempt]);
@@ -310,7 +405,7 @@ function Workspace() {
     writeQueue = writeQueue.then(() => state === initialState
       ? AsyncStorage.removeItem(storageKey) : AsyncStorage.setItem(storageKey, JSON.stringify(state)))
       .then(() => setError(''))
-      .catch(() => setError('Не удалось сохранить изменения на устройстве.'));
+      .catch(() => setError('writeError'));
   }, [state]);
 
   const now = new Date();
@@ -318,24 +413,34 @@ function Workspace() {
   const stock = availableInventory(state?.inventory ?? [], today);
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.shell}>
-        <View style={styles.brand}><Text style={styles.brandText}>WhatToCook</Text></View>
-        <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          {!state ? (error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>Повторить</Button>
-            : <ActivityIndicator accessibilityLabel="Загрузка запасов" color={green} />)
-            : tab === 'Запасы' ? <Pantry inventory={state.inventory} update={setState} today={today} />
-              : tab === 'Рецепты' ? <Suggestions stock={stock} state={state} update={setState} />
-                : tab === 'Покупки' ? <Shopping state={state} stock={stock} update={setState} />
-                  : <DataSettings state={state} reset={() => setState(initialState)} />}
-        </ScrollView>
-        <View style={styles.nav} accessibilityRole="tablist">
-          {tabs.map((entry) => <Button key={entry} role="tab" active={entry === tab} onPress={() => setTab(entry)}>{entry}</Button>)}
+    <Appearance.Provider value={{ ...locale, styles, palette }}>
+      <SafeAreaView style={styles.safe}>
+        <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
+        <View style={styles.shell}>
+          <View style={styles.brand}>
+            <Text style={styles.brandText}>WhatToCook</Text>
+            <Button active={settingsOpen} expanded={settingsOpen} disabled={!preferences} onPress={() => setSettingsOpen((open) => !open)}>
+              {t(settingsOpen ? 'close' : 'settings')}
+            </Button>
+          </View>
+          {settingsOpen && <Preferences preferences={preferences} setPreferences={changePreferences} error={preferencesError} />}
+          <View style={settingsOpen ? styles.hidden : styles.page}>
+            <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+              {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+              {!state ? (error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
+                : <ActivityIndicator accessibilityLabel={t('loading')} color={palette.accent} />)
+                : tab === 'pantry' ? <Pantry inventory={state.inventory} update={setState} today={today} />
+                  : tab === 'recipes' ? <Suggestions stock={stock} state={state} update={setState} />
+                    : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
+                      : <DataSettings state={state} reset={() => setState(initialState)} />}
+            </ScrollView>
+            <View style={styles.nav} accessibilityRole="tablist">
+              {tabs.map((entry) => <Button key={entry} role="tab" active={entry === tab} onPress={() => setTab(entry)}>{t(entry)}</Button>)}
+            </View>
+          </View>
         </View>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </Appearance.Provider>
   );
 }
 
@@ -343,31 +448,34 @@ export default function App() {
   return <SafeAreaProvider><Workspace /></SafeAreaProvider>;
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f4f4e9' },
+const createStyles = (palette) => StyleSheet.create({
+  safe: { flex: 1, backgroundColor: palette.canvas },
   shell: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  brand: { paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderColor: '#d8dfd2' },
-  brandText: { fontSize: 23, fontWeight: '800', letterSpacing: -0.8, color: green },
+  page: { flex: 1 },
+  hidden: { display: 'none' },
+  brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    backgroundColor: palette.surface, paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderColor: palette.border },
+  brandText: { fontSize: 23, fontWeight: '800', letterSpacing: -0.8, color: palette.accent },
   content: { padding: 16, gap: 14, paddingBottom: 28 },
-  heading: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, color: ink },
-  card: { backgroundColor: '#fffdf7', borderWidth: 1, borderColor: '#d8dfd2', borderRadius: 20, padding: 15, gap: 10 },
-  cardTitle: { fontSize: 21, fontWeight: '800', color: ink },
-  body: { fontSize: 16, lineHeight: 23, color: ink },
-  meta: { fontSize: 15, fontWeight: '700', color: green },
+  heading: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, color: palette.ink },
+  card: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 15, gap: 10 },
+  cardTitle: { fontSize: 21, fontWeight: '800', color: palette.ink },
+  body: { fontSize: 16, lineHeight: 23, color: palette.ink },
+  meta: { fontSize: 15, fontWeight: '700', color: palette.accent },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   button: { borderRadius: 14, minHeight: 44, paddingHorizontal: 12, paddingVertical: 8,
-    justifyContent: 'center', backgroundColor: '#e5ecdf' },
-  active: { backgroundColor: green },
+    justifyContent: 'center', backgroundColor: palette.button },
+  active: { backgroundColor: palette.active },
   disabled: { opacity: 0.55 },
-  buttonText: { color: ink, fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  activeText: { color: '#fffdf7' },
+  buttonText: { color: palette.ink, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  activeText: { color: palette.onActive },
   field: { gap: 4 },
-  label: { color: ink, fontSize: 15, fontWeight: '700' },
-  input: { borderWidth: 1, borderColor: '#879684', borderRadius: 12, minHeight: 46,
-    paddingHorizontal: 12, paddingVertical: 8, fontSize: 16, color: ink },
-  error: { color: '#8a2928', fontSize: 16, lineHeight: 22 },
-  summary: { backgroundColor: '#e2ebd9' },
-  total: { color: green, fontSize: 34, fontWeight: '800' },
-  nav: { backgroundColor: '#fffdf7', padding: 8, borderTopWidth: 1, borderColor: '#d8dfd2',
+  label: { color: palette.ink, fontSize: 15, fontWeight: '700' },
+  input: { borderWidth: 1, borderColor: palette.input, borderRadius: 12, minHeight: 46,
+    paddingHorizontal: 12, paddingVertical: 8, fontSize: 16, color: palette.ink },
+  error: { color: palette.error, fontSize: 16, lineHeight: 22 },
+  summary: { backgroundColor: palette.summary },
+  total: { color: palette.accent, fontSize: 34, fontWeight: '800' },
+  nav: { backgroundColor: palette.surface, padding: 8, borderTopWidth: 1, borderColor: palette.border,
     flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', gap: 4 },
 });

@@ -13,7 +13,8 @@ The app contains 24 starter recipes. Prices are illustrative EUR estimates for
 the quantity needed, so actual checkout prices may differ. For an ingredient entered
 without a quantity, the app assumes there is enough. Pantry, favorites, shopping
 and usage history are stored on the device. Export and deletion are available
-in My data.
+under Profile → My data. A local profile can have a nickname and a food-themed
+avatar, with shortcuts to favorites and settings.
 
 ## Run locally
 

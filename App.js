@@ -12,7 +12,13 @@ import {
 
 const storageKey = 'whattocook.v1';
 const preferencesKey = 'whattocook.preferences.v1';
-const tabs = ['pantry', 'recipes', 'shopping', 'data'];
+const tabs = ['pantry', 'recipes', 'shopping', 'profile'];
+const avatars = [
+  { id: 'cook', symbol: '🧑‍🍳', label: 'avatarCook' },
+  { id: 'carrot', symbol: '🥕', label: 'avatarCarrot' },
+  { id: 'lemon', symbol: '🍋', label: 'avatarLemon' },
+  { id: 'bread', symbol: '🍞', label: 'avatarBread' },
+];
 const defaults = { language: 'lv', theme: 'light' };
 const Appearance = createContext(null);
 
@@ -33,7 +39,7 @@ function Button({ children, onPress, active = false, disabled = false, accessibi
   const { styles } = useContext(Appearance);
   return (
     <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled, selected: role === 'tab' ? active : undefined, checked, expanded }}
+      aria-selected={role === 'tab' ? active : undefined} aria-checked={checked} aria-expanded={expanded}
       disabled={disabled} onPress={onPress}
       style={[styles.button, active && styles.active, disabled && styles.disabled]}>
       <Text style={[styles.buttonText, active && styles.activeText]}>{children}</Text>
@@ -118,12 +124,12 @@ function Pantry({ inventory, update, today }) {
   );
 }
 
-function Suggestions({ stock, state, update }) {
+function Suggestions({ stock, state, update, initialSaved }) {
   const { styles, t, money, recipes } = useContext(Appearance);
   const [minutes, setMinutes] = useState(null);
   const [servings, setServings] = useState(2);
   const [budget, setBudget] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(initialSaved);
   const [expanded, setExpanded] = useState(null);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(5);
@@ -258,6 +264,45 @@ function Shopping({ state, stock, update }) {
   );
 }
 
+function Profile({ state, update, reset, openFavorites, openSettings }) {
+  const { styles, t } = useContext(Appearance);
+  const { name, avatar } = state.profile;
+  const chosenAvatar = avatars.find(({ id }) => id === avatar) ?? avatars[0];
+
+  function updateProfile(changes) {
+    update((current) => ({ ...current, profile: { ...current.profile, ...changes } }));
+  }
+
+  return (
+    <>
+      <Heading>{t('profile')}</Heading>
+      <View style={[styles.card, styles.summary]}>
+        <View style={styles.profileHeader}>
+          <View style={styles.avatar} accessible={false}>
+            <Text style={styles.avatarSymbol}>{chosenAvatar.symbol}</Text>
+          </View>
+          <Text style={[styles.cardTitle, styles.profileName]}>{name.trim() || t('localProfile')}</Text>
+        </View>
+        <Field label={t('profileName')} placeholder={t('profileNamePlaceholder')}
+          value={name} onChangeText={(value) => updateProfile({ name: value })} maxLength={40} />
+        <Text style={styles.label}>{t('avatar')}</Text>
+        <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={t('avatar')}>
+          {avatars.map(({ id, symbol, label }) => (
+            <Button key={id} role="radio" checked={chosenAvatar.id === id}
+              active={chosenAvatar.id === id} accessibilityLabel={t(label)}
+              onPress={() => updateProfile({ avatar: id })}>{symbol}</Button>
+          ))}
+        </View>
+      </View>
+      <View style={styles.row}>
+        <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
+        <Button disabled={!openSettings} onPress={openSettings}>{t('settings')}</Button>
+      </View>
+      <DataSettings state={state} reset={reset} />
+    </>
+  );
+}
+
 function DataSettings({ state, reset }) {
   const { styles, t } = useContext(Appearance);
   const [confirm, setConfirm] = useState(false);
@@ -282,21 +327,19 @@ function DataSettings({ state, reset }) {
   }
 
   return (
-    <>
-      <Heading>{t('data')}</Heading>
-      <View style={styles.card}>
-        <Text style={styles.body}>{t('localData')}</Text>
-        <Button onPress={exportData}>{t('export')}</Button>
-        {confirm ? <>
-          <Text style={styles.error}>{t('resetWarning')}</Text>
-          <View style={styles.row}>
-            <Button onPress={() => { reset(); setConfirm(false); }}>{t('resetAll')}</Button>
-            <Button onPress={() => setConfirm(false)}>{t('cancel')}</Button>
-          </View>
-        </> : <Button onPress={() => setConfirm(true)}>{t('reset')}</Button>}
-        {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-      </View>
-    </>
+    <View style={styles.card}>
+      <Text accessibilityRole="header" style={styles.cardTitle}>{t('data')}</Text>
+      <Text style={styles.body}>{t('localData')}</Text>
+      <Button onPress={exportData}>{t('export')}</Button>
+      {confirm ? <>
+        <Text style={styles.error}>{t('resetWarning')}</Text>
+        <View style={styles.row}>
+          <Button onPress={() => { reset(); setConfirm(false); }}>{t('resetAll')}</Button>
+          <Button onPress={() => setConfirm(false)}>{t('cancel')}</Button>
+        </View>
+      </> : <Button onPress={() => setConfirm(true)}>{t('reset')}</Button>}
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+    </View>
   );
 }
 
@@ -410,6 +453,7 @@ function Workspace() {
 
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const activeTab = tab === 'favorites' ? 'recipes' : tab;
   const stock = availableInventory(state?.inventory ?? [], today);
 
   return (
@@ -430,12 +474,14 @@ function Workspace() {
               {!state ? (error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
                 : <ActivityIndicator accessibilityLabel={t('loading')} color={palette.accent} />)
                 : tab === 'pantry' ? <Pantry inventory={state.inventory} update={setState} today={today} />
-                  : tab === 'recipes' ? <Suggestions stock={stock} state={state} update={setState} />
+                  : activeTab === 'recipes'
+                    ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
-                      : <DataSettings state={state} reset={() => setState(initialState)} />}
+                      : <Profile state={state} update={setState} reset={() => setState(initialState)}
+                        openFavorites={() => setTab('favorites')} openSettings={preferences ? () => setSettingsOpen(true) : undefined} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">
-              {tabs.map((entry) => <Button key={entry} role="tab" active={entry === tab} onPress={() => setTab(entry)}>{t(entry)}</Button>)}
+              {tabs.map((entry) => <Button key={entry} role="tab" active={entry === activeTab} onPress={() => setTab(entry)}>{t(entry)}</Button>)}
             </View>
           </View>
         </View>
@@ -459,6 +505,11 @@ const createStyles = (palette) => StyleSheet.create({
   content: { padding: 16, gap: 14, paddingBottom: 28 },
   heading: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, color: palette.ink },
   card: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 15, gap: 10 },
+  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  profileName: { flex: 1 },
+  avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
+  avatarSymbol: { fontSize: 31 },
   cardTitle: { fontSize: 21, fontWeight: '800', color: palette.ink },
   body: { fontSize: 16, lineHeight: 23, color: palette.ink },
   meta: { fontSize: 15, fontWeight: '700', color: palette.accent },

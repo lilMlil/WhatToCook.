@@ -262,10 +262,10 @@ function Shopping({ state, stock, update }) {
   );
 }
 
-function AuthForm() {
+function AuthForm({ initialName }) {
   const { styles, t } = useContext(Appearance);
   const [signingUp, setSigningUp] = useState(true);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -273,6 +273,7 @@ function AuthForm() {
   const [error, setError] = useState('');
 
   async function submit() {
+    if (!supabase) return;
     setMessage('');
     setError('');
     if ((signingUp && !name.trim()) || !email.trim() || !password) return setError('accountFields');
@@ -304,8 +305,9 @@ function AuthForm() {
 
   return (
     <View style={styles.card}>
+      {!supabase && <Text style={styles.body}>{t('accountsUnavailable')}</Text>}
       <Text accessibilityRole="header" style={styles.cardTitle}>{t(signingUp ? 'signUp' : 'signIn')}</Text>
-      {signingUp && <Field label={t('profileName')} value={name} onChangeText={setName}
+      {signingUp && <Field label={t('yourName')} value={name} onChangeText={setName}
         editable={!busy} maxLength={40} autoComplete="name" />}
       <Field label={t('email')} value={email} onChangeText={setEmail} editable={!busy}
         keyboardType="email-address" autoComplete="email" autoCapitalize="none" />
@@ -313,7 +315,7 @@ function AuthForm() {
         autoComplete={signingUp ? 'new-password' : 'current-password'} secureTextEntry />
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
       {!!message && <Text accessibilityLiveRegion="polite" style={styles.body}>{t(message)}</Text>}
-      <Button active disabled={busy} onPress={submit}>{t(signingUp ? 'signUp' : 'signIn')}</Button>
+      <Button active disabled={busy || !supabase} onPress={submit}>{t(signingUp ? 'signUp' : 'signIn')}</Button>
       <Button disabled={busy} onPress={() => {
         setSigningUp((value) => !value);
         setError('');
@@ -383,7 +385,7 @@ function AccountEditor({ account }) {
         maxLength={40} editable={!busy && !!account.profile} />
       <Button disabled={busy || !account.profile || !draft?.trim() || draft.trim() === savedName}
         onPress={() => run(async () => {
-          await account.saveProfile({ name: draft.trim(), avatar_url: account.profile.avatar_url });
+          await account.saveProfile({ name: draft.trim() });
           setDraft(null);
         }, 'profileError')}>{t('saveName')}</Button>
       <Text style={styles.label}>{t('email')}</Text>
@@ -397,24 +399,14 @@ function AccountEditor({ account }) {
   );
 }
 
-function Profile({ state, update, reset, openFavorites, account }) {
+function Profile({ state, reset, openFavorites, account }) {
   const { styles, t } = useContext(Appearance);
-  const [draft, setDraft] = useState(null);
   return (
     <>
       <Heading>{t('profile')}</Heading>
-      {!supabase ? (
-        <View style={[styles.card, styles.summary]}>
-          <PhotoControls disabled />
-          <Field label={t('yourName')} value={draft ?? state.profile.name} onChangeText={setDraft} maxLength={40} />
-          <Button disabled={draft === null || draft.trim() === state.profile.name} onPress={() => {
-            update((current) => ({ ...current, profile: { name: draft.trim() } }));
-            setDraft(null);
-          }}>{t('saveName')}</Button>
-          <Text style={styles.body}>{t('accountsUnavailable')}</Text>
-        </View>
-      ) : !account.ready ? <ActivityIndicator accessibilityLabel={t('accountLoading')} />
-        : account.user ? <AccountEditor key={account.user.id} account={account} /> : <AuthForm />}
+      {!account.ready ? <ActivityIndicator accessibilityLabel={t('accountLoading')} />
+        : account.user ? <AccountEditor key={account.user.id} account={account} />
+          : <AuthForm initialName={state.profile.name} />}
       <View style={styles.row}>
         <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
       </View>
@@ -627,7 +619,7 @@ function Workspace() {
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
-                      : <Profile state={state} update={setState} account={account} reset={() => setState(initialState)}
+                      : <Profile state={state} account={account} reset={() => setState(initialState)}
                         openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">

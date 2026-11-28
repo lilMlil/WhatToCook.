@@ -33,7 +33,11 @@ jobs:
         uses: actions/configure-pages@v5
       - run: npm ci
       - name: Export Expo web app
-        run: npm run build:web
+        run: |
+          # Let Expo read .env when repository variables have not been set.
+          if [ -z "$EXPO_PUBLIC_SUPABASE_URL" ]; then unset EXPO_PUBLIC_SUPABASE_URL; fi
+          if [ -z "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" ]; then unset EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY; fi
+          npm run build:web
         env:
           EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
           EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}

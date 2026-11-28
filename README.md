@@ -13,8 +13,8 @@ The app contains 24 starter recipes. Prices are illustrative EUR estimates for
 the quantity needed, so actual checkout prices may differ. For an ingredient entered
 without a quantity, the app assumes there is enough. Pantry, favorites, shopping
 and usage history are stored on the device. Export and deletion are available
-under Profile → My data. A local profile can have a nickname and a food-themed
-avatar, with shortcuts to favorites and settings.
+under Profile → My data. The profile links to favorites and supports an account name and photo when
+Supabase is configured.
 
 ## Run locally
 
@@ -54,7 +54,11 @@ Redirect URLs if you want to test email confirmation locally.
 Copy `.env.example` to `.env`, set the project URL and the publishable
 `sb_publishable_` key, and restart Expo. For GitHub Pages, add both variables
 with the same names in Settings → Secrets and variables → Actions → Variables,
-then run the Pages workflow again. Use the publishable key only.
+then run the Pages workflow again. GitHub Actions uses the project’s .env as a
+fallback when the variables are empty. Use the publishable key only.
+
+In Authentication → Providers → Email, enable Email. If Confirm email is
+enabled, each new user must confirm their address before signing in.
 
 Supabase stores the account, name and profile photo. Pantry, favorites,
 shopping and activity history stay on the device. Local data deletion in the

@@ -75,7 +75,7 @@ export function useAccount() {
       .then(({ data, error: failure }) => {
         if (!active) return;
         if (failure) setError('profileError');
-        else setProfile(data ?? { id, name: '', avatar_url: null });
+        else setProfile(data ?? { id, name: '', avatar_url: null, missing: true });
       }).catch(() => { if (active) setError('profileError'); });
     return () => { active = false; };
   }, [id]);
@@ -107,13 +107,26 @@ export function useAccount() {
     setProfile(data);
   }
 
+  async function updateAvatar(path) {
+    const { data, error } = await supabase.from('profiles').update({ avatar_url: path }).eq('id', id)
+      .select('id,name,avatar_url').single();
+    if (error) throw error;
+    setProfile(data);
+  }
+
   async function savePhoto(bytes) {
+    if (current.missing) {
+      const { error } = await supabase.from('profiles').upsert({
+        id, name: user.user_metadata?.name ?? '',
+      }, { ignoreDuplicates: true });
+      if (error) throw error;
+    }
     const path = avatarPath(id);
     const { error } = await supabase.storage.from('avatars').upload(path, bytes, {
       upsert: true, contentType: 'image/jpeg', cacheControl: '0',
     });
     if (error) throw error;
-    await saveProfile({ name: current?.name || user.user_metadata?.name || '', avatar_url: path });
+    await updateAvatar(path);
     setRevision((value) => value + 1);
   }
 
@@ -127,7 +140,7 @@ export function useAccount() {
         throw listError ?? new Error('Avatar was not deleted');
       }
     }
-    await saveProfile({ name: current.name, avatar_url: null });
+    await updateAvatar(null);
   }
 
   return {

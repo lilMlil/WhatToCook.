@@ -1,0 +1,29 @@
+{
+  "name": "whattocook",
+  "version": "0.1.0",
+  "description": "The app focuses on budget and waste reduction.",
+  "main": "expo/AppEntry",
+  "scripts": {
+    "start": "expo start",
+    "build": "expo export --platform all"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lilMlil/WhatToCook..git"
+  },
+  "bugs": {
+    "url": "https://github.com/lilMlil/WhatToCook./issues"
+  },
+  "homepage": "https://github.com/lilMlil/WhatToCook.#readme",
+  "dependencies": {
+    "@expo/metro-runtime": "~6.1.2",
+    "@react-native-async-storage/async-storage": "^2.2.0",
+    "expo": "~54.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-native": "^0.81.5",
+    "react-native-safe-area-context": "~5.6.0",
+    "react-native-web": "^0.21.4"
+  },
+  "private": true
+}

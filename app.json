@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "WhatToCook",
+    "slug": "what-to-cook",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "ios": { "bundleIdentifier": "app.whattocook.mobile" },
+    "android": { "package": "app.whattocook.mobile" }
+  }
+}

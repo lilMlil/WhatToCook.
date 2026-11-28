@@ -1,2 +1,35 @@
 # WhatToCook.
 The app focuses on budget and waste reduction.
+
+## First MVP
+
+A Russian-language Expo app for iOS, Android and web. Add a product to the
+pantry, choose a recipe and serving count, then open the combined shopping list.
+Tick the products you bought and move them into the pantry in one step.
+
+The app contains 24 starter recipes. Prices are illustrative EUR estimates for
+the quantity needed, so actual checkout prices may differ. For an ingredient entered
+without a quantity, the app assumes there is enough. Pantry, favorites, shopping
+and usage history are stored on the device. Export and deletion are available
+under «Данные».
+
+## Run locally
+
+Requires Node.js 20.19 or later.
+
+```sh
+npm ci
+npm start
+npm run build
+```
+
+Use Expo Go to open the project on a compatible phone or press `w` for the web
+preview. The build command exports JavaScript bundles for iOS, Android and web.
+
+## Pilot
+
+Recruit 20–30 participants and ask them to add their current pantry, plan a meal
+and use the shopping list. With consent, record each participant's first-use date
+and whether they used the app again during days 7–13. Report the number who
+returned and the percentage of the original cohort. This version has no automatic
+analytics. Store participants' contact details separately from their responses.

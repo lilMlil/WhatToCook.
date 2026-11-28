@@ -17,12 +17,6 @@ const preferencesKey = 'whattocook.preferences.v1';
 const tabs = ['pantry', 'recipes', 'shopping'];
 const languageFlags = { lv: '🇱🇻', en: '🇬🇧', ru: '🇷🇺', fr: '🇫🇷' };
 const themeSymbols = { light: '☀︎', dark: '☾' };
-const avatars = [
-  { id: 'cook', symbol: '🧑‍🍳', label: 'avatarCook' },
-  { id: 'carrot', symbol: '🥕', label: 'avatarCarrot' },
-  { id: 'lemon', symbol: '🍋', label: 'avatarLemon' },
-  { id: 'bread', symbol: '🍞', label: 'avatarBread' },
-];
 const defaults = { language: 'lv', theme: 'light' };
 const Appearance = createContext(null);
 
@@ -330,7 +324,35 @@ function AuthForm() {
   );
 }
 
-function AccountEditor({ account, fallback, children }) {
+function PersonIcon({ large = false }) {
+  const { styles } = useContext(Appearance);
+  return <View aria-hidden style={[styles.person, large && styles.personLarge]}>
+    <View style={styles.personHead} /><View style={styles.personBody} />
+  </View>;
+}
+
+function PhotoControls({ photo, hasPhoto, disabled, change, remove }) {
+  const { styles, t } = useContext(Appearance);
+  return <View style={styles.profileHeader}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('changePhoto')}
+      disabled={disabled} onPress={change} style={styles.avatar}>
+      {photo ? <Image source={{ uri: photo }} style={styles.avatarPhoto} /> : <PersonIcon large />}
+      <View aria-hidden style={styles.cameraBadge}>
+        <View style={styles.cameraBody}><View style={styles.cameraLens} /></View>
+      </View>
+    </Pressable>
+    <View style={styles.profileActions}>
+      <Pressable accessibilityRole="button" disabled={disabled} onPress={change} style={styles.photoAction}>
+        <Text style={styles.photoActionText}>{t('changePhoto')}</Text>
+      </Pressable>
+      {hasPhoto && <Pressable accessibilityRole="button" disabled={disabled} onPress={remove} style={styles.photoAction}>
+        <Text style={[styles.photoActionText, styles.photoActionMuted]}>{t('removePhoto')}</Text>
+      </Pressable>}
+    </View>
+  </View>;
+}
+
+function AccountEditor({ account }) {
   const { styles, t } = useContext(Appearance);
   const savedName = account.profile?.name || account.user.user_metadata?.name || '';
   const [draft, setDraft] = useState(null);
@@ -351,18 +373,13 @@ function AccountEditor({ account, fallback, children }) {
 
   return (
     <View style={[styles.card, styles.summary]}>
-      <View style={styles.profileHeader}>
-        <View style={styles.avatar} accessible={false}>
-          {account.photo ? <Image source={{ uri: account.photo }} style={styles.avatarPhoto} />
-            : <Text style={styles.avatarSymbol}>{fallback}</Text>}
-        </View>
-        <Text style={[styles.cardTitle, styles.profileName]}>{savedName || t('localProfile')}</Text>
-      </View>
-      <Button disabled={busy || !account.profile} onPress={() => run(async () => {
-        const bytes = await pickAvatar();
-        if (bytes) await account.savePhoto(bytes);
-      }, 'photoError')}>{t('changePhoto')}</Button>
-      <Field label={t('profileName')} value={draft ?? savedName} onChangeText={setDraft}
+      <PhotoControls photo={account.photo} hasPhoto={!!account.profile?.avatar_url} disabled={busy || !account.profile}
+        change={() => run(async () => {
+          const bytes = await pickAvatar();
+          if (bytes) await account.savePhoto(bytes);
+        }, 'photoError')}
+        remove={() => run(account.removePhoto, 'removePhotoError')} />
+      <Field label={t('yourName')} value={draft ?? savedName} onChangeText={setDraft}
         maxLength={40} editable={!busy && !!account.profile} />
       <Button disabled={busy || !account.profile || !draft?.trim() || draft.trim() === savedName}
         onPress={() => run(async () => {
@@ -371,7 +388,6 @@ function AccountEditor({ account, fallback, children }) {
         }, 'profileError')}>{t('saveName')}</Button>
       <Text style={styles.label}>{t('email')}</Text>
       <Text selectable style={styles.body}>{account.user.email}</Text>
-      {!account.photo && children}
       {!!(error || account.error) && <Text accessibilityRole="alert" style={styles.error}>{t(error || account.error)}</Text>}
       <Button disabled={busy} onPress={() => run(async () => {
         const { error } = await supabase.auth.signOut({ scope: 'local' });
@@ -381,38 +397,24 @@ function AccountEditor({ account, fallback, children }) {
   );
 }
 
-function Profile({ state, update, reset, openFavorites, account, fallback }) {
+function Profile({ state, update, reset, openFavorites, account }) {
   const { styles, t } = useContext(Appearance);
-  const { name, avatar } = state.profile;
-  function updateProfile(changes) {
-    update((current) => ({ ...current, profile: { ...current.profile, ...changes } }));
-  }
-
-  const avatarChoices = (
-    <>
-      <Text style={styles.label}>{t('avatar')}</Text>
-      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={t('avatar')}>
-        {avatars.map(({ id, symbol, label }) => (
-          <Button key={id} role="radio" checked={avatar === id} active={avatar === id}
-            accessibilityLabel={t(label)} onPress={() => updateProfile({ avatar: id })}>{symbol}</Button>
-        ))}
-      </View>
-    </>
-  );
-
+  const [draft, setDraft] = useState(null);
   return (
     <>
       <Heading>{t('profile')}</Heading>
       {!supabase ? (
         <View style={[styles.card, styles.summary]}>
+          <PhotoControls disabled />
+          <Field label={t('yourName')} value={draft ?? state.profile.name} onChangeText={setDraft} maxLength={40} />
+          <Button disabled={draft === null || draft.trim() === state.profile.name} onPress={() => {
+            update((current) => ({ ...current, profile: { name: draft.trim() } }));
+            setDraft(null);
+          }}>{t('saveName')}</Button>
           <Text style={styles.body}>{t('accountsUnavailable')}</Text>
-          <Field label={t('profileName')} placeholder={t('profileNamePlaceholder')}
-            value={name} onChangeText={(value) => updateProfile({ name: value })} maxLength={40} />
-          {avatarChoices}
         </View>
       ) : !account.ready ? <ActivityIndicator accessibilityLabel={t('accountLoading')} />
-        : account.user ? <AccountEditor key={account.user.id} account={account} fallback={fallback}>{avatarChoices}</AccountEditor>
-          : <><AuthForm /><View style={styles.card}>{avatarChoices}</View></>}
+        : account.user ? <AccountEditor key={account.user.id} account={account} /> : <AuthForm />}
       <View style={styles.row}>
         <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
       </View>
@@ -568,7 +570,10 @@ function Workspace() {
   useEffect(() => {
     let active = true;
     AsyncStorage.getItem(storageKey).then((stored) => {
-      if (active) setState(stored ? { ...initialState, ...JSON.parse(stored) } : initialState);
+      if (!active) return;
+      if (!stored) return setState(initialState);
+      const saved = JSON.parse(stored);
+      setState({ ...initialState, ...saved, profile: { name: saved.profile?.name ?? '' } });
     }).catch(() => {
       if (active) setError('readError');
     });
@@ -586,7 +591,6 @@ function Workspace() {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const activeTab = tab === 'favorites' ? 'recipes' : tab;
-  const profileAvatar = avatars.find(({ id }) => id === state?.profile.avatar) ?? avatars[0];
   const stock = availableInventory(state?.inventory ?? [], today);
 
   return (
@@ -609,7 +613,7 @@ function Workspace() {
                 style={({ pressed }) => [styles.headerCircle, !settingsOpen && tab === 'profile' && styles.headerSelected,
                   pressed && styles.pressed]}>
                 {account.photo ? <Image source={{ uri: account.photo }} style={styles.headerPhoto} />
-                  : <Text style={styles.headerAvatar}>{profileAvatar.symbol}</Text>}
+                  : <PersonIcon />}
               </Pressable>
             </View>
           </View>
@@ -623,7 +627,7 @@ function Workspace() {
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
-                      : <Profile state={state} update={setState} account={account} fallback={profileAvatar.symbol} reset={() => setState(initialState)}
+                      : <Profile state={state} update={setState} account={account} reset={() => setState(initialState)}
                         openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">
@@ -654,7 +658,6 @@ const createStyles = (palette) => StyleSheet.create({
   headerSelected: { borderColor: palette.accent, backgroundColor: palette.summary },
   headerIcon: { fontSize: 28, lineHeight: 34, color: palette.accent },
   headerPhoto: { width: 44, height: 44, borderRadius: 22 },
-  headerAvatar: { fontSize: 23, lineHeight: 29 },
   pressed: { opacity: 0.75 },
   settingsHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
     justifyContent: 'space-between', gap: 8 },
@@ -674,11 +677,24 @@ const createStyles = (palette) => StyleSheet.create({
   heading: { fontSize: 30, fontWeight: '800', letterSpacing: -0.8, color: palette.ink },
   card: { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border, borderRadius: 20, padding: 15, gap: 10 },
   profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  profileName: { flex: 1 },
-  avatar: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center',
+  profileActions: { flex: 1, alignItems: 'flex-start' },
+  photoAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  photoActionText: { color: palette.accent, fontSize: 16, fontWeight: '700' },
+  photoActionMuted: { color: palette.placeholder },
+  avatar: { width: 104, height: 104, borderRadius: 52, alignItems: 'center', justifyContent: 'center',
     backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.border },
-  avatarPhoto: { width: 62, height: 62, borderRadius: 31 },
-  avatarSymbol: { fontSize: 31 },
+  avatarPhoto: { width: 102, height: 102, borderRadius: 51 },
+  person: { alignItems: 'center', gap: 2 },
+  personLarge: { transform: [{ scale: 2.15 }] },
+  personHead: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.accent },
+  personBody: { width: 16, height: 8, borderTopLeftRadius: 8, borderTopRightRadius: 8,
+    borderBottomLeftRadius: 2, borderBottomRightRadius: 2, backgroundColor: palette.accent },
+  cameraBadge: { position: 'absolute', bottom: -2, right: -2, width: 34, height: 34, borderRadius: 17,
+    backgroundColor: palette.active, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: palette.surface },
+  cameraBody: { width: 16, height: 12, borderRadius: 3, borderWidth: 1.5, borderColor: palette.onActive,
+    alignItems: 'center', justifyContent: 'center' },
+  cameraLens: { width: 6, height: 6, borderRadius: 3, borderWidth: 1, borderColor: palette.onActive },
   cardTitle: { fontSize: 21, fontWeight: '800', color: palette.ink },
   body: { fontSize: 16, lineHeight: 23, color: palette.ink },
   meta: { fontSize: 15, fontWeight: '700', color: palette.accent },

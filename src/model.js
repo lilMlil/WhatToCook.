@@ -1,6 +1,6 @@
 import { ingredients, recipes } from './catalog';
 
-export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, activity: [], profile: { name: '', avatar: 'cook' } };
+export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, activity: [], profile: { name: '' } };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
 
 export function validDate(value) {

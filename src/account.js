@@ -117,8 +117,21 @@ export function useAccount() {
     setRevision((value) => value + 1);
   }
 
+  async function removePhoto() {
+    const bucket = supabase.storage.from('avatars');
+    const { data, error } = await bucket.remove([avatarPath(id)]);
+    if (error) throw error;
+    if (!data?.length) {
+      const { data: files, error: listError } = await bucket.list(id, { search: 'avatar.jpg' });
+      if (listError || files?.some((file) => file.name === 'avatar.jpg')) {
+        throw listError ?? new Error('Avatar was not deleted');
+      }
+    }
+    await saveProfile({ name: current.name, avatar_url: null });
+  }
+
   return {
-    ready, user, profile: current, error, saveProfile, savePhoto,
-    photo: photo?.id === id ? photo?.url : null,
+    ready, user, profile: current, error, saveProfile, savePhoto, removePhoto,
+    photo: avatar && photo?.id === id ? photo?.url : null,
   };
 }

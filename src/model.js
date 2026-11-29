@@ -255,9 +255,10 @@ const categories = {
 
 const departmentSpendingCategory = { produce: 'vegetables', refrigerated: 'dairy', bakery: 'grains', meat: 'protein' };
 const productSpendingCategory = {
-  tofu: 'protein', peanutButter: 'protein', walnut: 'protein',
-  buckwheat: 'grains', bulgur: 'grains', couscous: 'grains', quinoa: 'grains', noodles: 'grains',
-  corn: 'vegetables', cannedTomato: 'vegetables', pickle: 'vegetables', berries: 'vegetables',
+  tofu: 'protein', peanutButter: 'protein', walnut: 'protein', whiteBeans: 'protein', blackBeans: 'protein',
+  shrimpCooked: 'protein', sardines: 'protein', pumpkinSeeds: 'protein', sesame: 'protein',
+  buckwheat: 'grains', bulgur: 'grains', couscous: 'grains', quinoa: 'grains', noodles: 'grains', barley: 'grains', millet: 'grains',
+  corn: 'vegetables', cannedTomato: 'vegetables', pickle: 'vegetables', berries: 'vegetables', greenBeans: 'vegetables',
 };
 
 export function monthlySpending(purchases, month) {

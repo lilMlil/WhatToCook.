@@ -9,7 +9,7 @@ between light and dark themes. Add a product to the pantry, choose a recipe and
 serving count, then open the combined shopping list.
 Tick the products you bought and move them into the pantry in one step.
 
-The app contains 108 recipes and 68 supported ingredients. Prices are illustrative EUR estimates for
+The app contains 140 recipes and 94 supported ingredients. Prices are illustrative EUR estimates for
 the quantity needed, so actual checkout prices may differ. For an ingredient entered
 without a quantity, the app assumes there is enough. Pantry, favorites, shopping
 and usage history are stored on the device and synced to the account when signed in. Export and local reset are available

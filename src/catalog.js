@@ -72,8 +72,8 @@ const catalogEntries = [
 
 export const recipes = catalogEntries.map((recipe, index) => {
   const { requirements } = recipe;
-  const vegetarian = !['chicken', 'tuna', 'pork', 'salmon', 'cod'].some((key) => key in requirements);
-  const dairyFree = !['cheese', 'milk', 'yogurt', 'butter', 'cottageCheese', 'feta', 'mozzarella', 'cream'].some((key) => key in requirements);
+  const vegetarian = !['chicken', 'tuna', 'pork', 'salmon', 'cod', 'shrimpCooked', 'sardines'].some((key) => key in requirements);
+  const dairyFree = !['cheese', 'milk', 'yogurt', 'butter', 'cottageCheese', 'feta', 'mozzarella', 'cream', 'kefir', 'sourCream'].some((key) => key in requirements);
   const plantBased = vegetarian && dairyFree && !('egg' in requirements);
   const tags = [
     ...(vegetarian ? ['vegetarian'] : []),

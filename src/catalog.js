@@ -25,6 +25,9 @@ export const ingredients = {
   lemon: ['Лимон', 'шт.', 0.4, 'lemon'],
   flour: ['Мука', 'г', 0.0014, 'flour'],
   banana: ['Бананы', 'шт.', 0.31, 'банан banana'],
+  salt: ['Соль', 'г', 0.001, 'salt sāls sel'],
+  oil: ['Масло растительное', 'мл', 0.003, 'масло oil eļļa huile'],
+  sugar: ['Сахар', 'г', 0.0015, 'sugar cukurs sucre'],
 };
 
 const entries = [

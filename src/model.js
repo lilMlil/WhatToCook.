@@ -1,6 +1,15 @@
 import { ingredients, recipes } from './catalog';
 
-export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' }, purchases: [] };
+export function restoreDevice(saved) {
+  return {
+    staples: Array.isArray(saved?.staples) ? saved.staples : [],
+    hiddenShopping: Array.isArray(saved?.hiddenShopping) ? saved.hiddenShopping : [],
+    quickStartStarted: saved?.quickStartStarted === true,
+    quickStartSkipped: saved?.quickStartSkipped === true,
+  };
+}
+
+export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' }, purchases: [], device: restoreDevice() };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
 
 export function restoreState(saved) {
@@ -46,13 +55,14 @@ export function validDate(value) {
   return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
 }
 
-export function availableInventory(inventory, today) {
+export function availableInventory(inventory, today, staples = []) {
   const stock = {};
   for (const item of inventory) {
     if (item.useBy && item.useBy < today) continue;
     if (stock[item.key] === Infinity || item.amount === null) stock[item.key] = Infinity;
     else stock[item.key] = (stock[item.key] ?? 0) + item.amount;
   }
+  for (const key of staples) stock[key] = Infinity;
   return stock;
 }
 
@@ -108,14 +118,15 @@ export function weeklySummary(activity, now, prices = {}) {
   return { used, discarded, discardedCents: Math.round(discardedValue * 100), cooked };
 }
 
-export function cookMeal(state, meal, now) {
+export function cookMeal(state, meal, now, today) {
   const planned = state.meals.find(({ id }) => id === meal.id);
   const recipe = recipes.find(({ id }) => id === meal.id);
   if (!planned || !recipe) return state;
 
   const remaining = requirementsFor(recipe, planned.servings);
   const amounts = new Map();
-  const knownStock = state.inventory.filter(({ key, amount }) => remaining[key] > 0 && amount > 0);
+  const knownStock = state.inventory.filter(({ key, amount, useBy }) => remaining[key] > 0 && amount > 0
+    && (!today || !useBy || useBy >= today));
   knownStock.sort((a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999'));
   for (const item of knownStock) {
     if (remaining[item.key] <= 0) continue;
@@ -137,12 +148,23 @@ export function cookMeal(state, meal, now) {
   };
 }
 
+export function daysToUseBy(useBy, today) {
+  return (Date.parse(useBy) - Date.parse(today)) / 86400000;
+}
+
 export function useSoon(inventory, today) {
-  const end = new Date(today + 'T00:00:00Z');
-  end.setUTCDate(end.getUTCDate() + 3);
-  const last = end.toISOString().slice(0, 10);
-  return inventory.filter(({ useBy }) => useBy && useBy >= today && useBy <= last)
-    .sort((a, b) => a.useBy.localeCompare(b.useBy));
+  return inventory.filter(({ useBy }) => useBy && daysToUseBy(useBy, today) <= 3);
+}
+
+export function restorePosition(items, item, index) {
+  if (items.some(({ id }) => id === item.id)) return items;
+  return [...items.slice(0, index), item, ...items.slice(index)];
+}
+
+export function visibleShopping(meals, stock, prices, hidden) {
+  const { missing } = shoppingFor(meals, stock, prices);
+  const visible = missing.filter(({ key }) => !hidden.includes(key));
+  return { missing: visible, cents: visible.reduce((sum, item) => sum + item.cents, 0) };
 }
 
 const dinnerIds = [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24];

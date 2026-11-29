@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './account';
 import { hasLocalData, restoreState } from './model';
 
@@ -6,6 +6,10 @@ import { hasLocalData, restoreState } from './model';
 let writes = Promise.resolve();
 
 export function useDataSync(userId, state, update) {
+  const shared = useMemo(() => state ? restoreState(state) : null, [
+    state?.inventory, state?.favorites, state?.meals, state?.checked, state?.prices, state?.activity,
+    state?.profile, state?.purchases,
+  ]);
   const restored = useRef(null);
   const [status, setStatus] = useState(null);
   const current = status?.id === userId ? status : null;
@@ -29,9 +33,10 @@ export function useDataSync(userId, state, update) {
         if (!active) return;
         if (error) throw error;
         if (data && !hasLocalData(state)) {
-          const snapshot = restoreState(data.data);
+          const snapshot = { ...restoreState(data.data), device: state.device };
           restored.current = snapshot;
-          update((local) => hasLocalData(local) ? local : snapshot);
+          update((local) => hasLocalData(local) ? local
+            : local.device === snapshot.device ? snapshot : { ...snapshot, device: local.device });
         }
         setStatus({ id: userId, ready: true, savedAt: data?.updated_at });
       } catch {
@@ -44,7 +49,7 @@ export function useDataSync(userId, state, update) {
   }, [userId, state, ready, update]);
 
   useEffect(() => {
-    if (!userId || !state || !ready || state === restored.current) return;
+    if (!userId || !shared || !ready || state === restored.current) return;
     let active = true;
     const timer = setTimeout(() => {
       writes = writes.then(async () => {
@@ -52,7 +57,7 @@ export function useDataSync(userId, state, update) {
         const savedAt = new Date().toISOString();
         try {
           const { error } = await supabase.from('user_data')
-            .upsert({ id: userId, data: restoreState(state), updated_at: savedAt });
+            .upsert({ id: userId, data: shared, updated_at: savedAt });
           if (error) throw error;
           if (active) setStatus({ id: userId, ready: true, savedAt });
         } catch {
@@ -62,7 +67,7 @@ export function useDataSync(userId, state, update) {
     }, 2000);
 
     return () => { active = false; clearTimeout(timer); };
-  }, [userId, state, ready]);
+  }, [userId, shared, ready]);
 
   return current;
 }

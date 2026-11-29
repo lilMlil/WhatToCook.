@@ -6,6 +6,7 @@
     "orientation": "portrait",
     "plugins": [
       ["expo-image-picker", { "microphonePermission": false }],
+      "expo-notifications",
       ["expo-camera", { "cameraPermission": "Allow WhatToCook to scan product barcodes.", "recordAudioAndroid": false, "microphonePermission": false }]
     ],
     "ios": { "bundleIdentifier": "app.whattocook.mobile" },

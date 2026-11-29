@@ -6,13 +6,14 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { isOnWaitlist, supabase, useAccount } from './src/account';
+import { useExpiryNotifications } from './src/expiryNotifications';
 import { useDataSync } from './src/sync';
 import { proPrices } from './src/plans';
 import BarcodeCamera from './src/barcodeCamera';
 import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
 import {
-  assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, monthlySpending, pantryDetails, parsePositiveNumber, plannedWeek, productBarcode,
+  assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, leftoverProducts, monthlySpending, pantryDetails, parsePositiveNumber, plannedWeek, productBarcode,
   requirementsFor, restoreDevice, restorePosition, restoreState, useSoon, visibleShopping, weekdays, weeklyBudgetPlan, weeklySummary,
 } from './src/model';
 
@@ -131,7 +132,7 @@ function BarcodeEntry({ onCode, onClose, cameraAllowed, startCamera }) {
   );
 }
 
-function Pantry({ inventory, activity, device, update, today, alerts, openAlerts, offerUndo, cameraAllowed }) {
+function Pantry({ inventory, activity, device, update, today, alerts, openAlerts, openLeftovers, leftoverKeys, reminders, toggleReminders, offerUndo, cameraAllowed }) {
   const { styles, t, nameOf, amountOf, ingredientKey, ingredientMatches, unitOf } = useContext(Appearance);
   const [query, setQuery] = useState('');
   const [amount, setAmount] = useState('');
@@ -169,6 +170,14 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
     update((current) => ({ ...current, device: { ...current.device, staples } }));
   }
 
+  function toggleLeftover(id) {
+    update((current) => {
+      const marked = current.device.leftovers;
+      const leftovers = marked.includes(id) ? marked.filter((entry) => entry !== id) : [...marked, id];
+      return { ...current, device: { ...current.device, leftovers } };
+    });
+  }
+
   const soon = alerts.filter(({ useBy }) => useBy >= today).length;
   const expired = alerts.length - soon;
   const quickStart = !device.quickStartSkipped && inventory.length < 3 && (device.quickStartStarted || (inventory.length === 0 && activity.length === 0));
@@ -199,9 +208,11 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
   function remove(item, action) {
     const event = { id: newId(), key: item.key, amount: item.amount, action, at: new Date().toISOString() };
     const index = inventory.findIndex(({ id }) => id === item.id);
+    const marked = device.leftovers.includes(item.id);
     update((state) => state.inventory.some((entry) => entry.id === item.id) ? ({
       ...state, inventory: state.inventory.filter((entry) => entry.id !== item.id),
       activity: [...state.activity, event],
+      device: { ...state.device, leftovers: state.device.leftovers.filter((id) => id !== item.id) },
     }) : state);
     offerUndo((state) => {
       if (!state.activity.some(({ id }) => id === event.id)) return state;
@@ -209,6 +220,7 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
         ...state,
         inventory: restorePosition(state.inventory, item, index),
         activity: state.activity.filter(({ id }) => id !== event.id),
+        device: marked ? { ...state.device, leftovers: [...new Set([...state.device.leftovers, item.id])] } : state.device,
       };
     });
   }
@@ -250,6 +262,14 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
       </View>
       <Heading>{t('myPantry')}</Heading>
       {!!alerts.length && <Button active onPress={openAlerts}>{alertSummary}</Button>}
+      {reminders.supported && <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('expiryReminderTitle')}</Text>
+        <Text style={styles.body}>{t('expiryReminderHint')}</Text>
+        <Button role="checkbox" checked={device.expiryReminders} active={device.expiryReminders}
+          disabled={reminders.busy} onPress={toggleReminders}>{t('expiryReminderToggle')}</Button>
+        {!!reminders.error && <Text accessibilityRole="alert" style={styles.error}>{t(reminders.error)}</Text>}
+      </View>}
+      {!!leftoverKeys.size && <Button onPress={openLeftovers}>{t('recipesWithLeftovers')}</Button>}
       {!inventory.length && <Text style={styles.body}>{t('emptyPantry')}</Text>}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>{t('stapleList')}</Text>
@@ -264,6 +284,7 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
       {[...inventory].sort((a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999')).map((item) => {
         const days = item.useBy ? daysToUseBy(item.useBy, today) : Infinity;
         const staple = device.staples.includes(item.key);
+        const leftover = device.leftovers.includes(item.id);
         return (
           <View key={item.id} style={styles.card}>
             <Text style={styles.cardTitle}>{nameOf(item.key)}</Text>
@@ -283,6 +304,10 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
                   onPress={() => setStaples(staple ? device.staples.filter((entry) => entry !== item.key) : [...device.staples, item.key])}>
                   {t('alwaysHave')}
                 </Button>
+                <Button role="checkbox" checked={leftover} active={leftover}
+                  accessibilityLabel={t('leftoverItem', nameOf(item.key))} onPress={() => toggleLeftover(item.id)}>
+                  {t('leftovers')}
+                </Button>
                 <Button accessibilityLabel={t('editItem', nameOf(item.key))} onPress={() => setEditing(item.id)}>{t('edit')}</Button>
                 <Button accessibilityLabel={`${t('used')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'used')}>{t('used')}</Button>
                 <Button accessibilityLabel={`${t('discarded')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'discarded')}>{t('discarded')}</Button>
@@ -294,7 +319,7 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
   );
 }
 
-function Suggestions({ stock, state, update, initialSaved, initialUrgent, alertKeys, soonKeys, removeMeal }) {
+function Suggestions({ stock, state, update, initialSaved, initialUrgent, initialLeftovers, leftoverKeys, alertKeys, soonKeys, removeMeal }) {
   const { styles, t, money, recipes } = useContext(Appearance);
   const [minutes, setMinutes] = useState(null);
   const [servings, setServings] = useState(2);
@@ -302,6 +327,7 @@ function Suggestions({ stock, state, update, initialSaved, initialUrgent, alertK
   const [saved, setSaved] = useState(initialSaved);
   const [onlyHave, setOnlyHave] = useState(false);
   const [urgent, setUrgent] = useState(initialUrgent);
+  const [onlyLeftovers, setOnlyLeftovers] = useState(initialLeftovers);
   const [fewMissing, setFewMissing] = useState(false);
   const [expanded, setExpanded] = useState(null);
   const [query, setQuery] = useState('');
@@ -314,6 +340,7 @@ function Suggestions({ stock, state, update, initialSaved, initialUrgent, alertK
     && validBudget && recipe.cents <= Math.round(maxPrice * 100)
     && (!saved || state.favorites.includes(recipe.id))
     && (!onlyHave || recipe.missing.length === 0)
+    && (!onlyLeftovers || recipe.have.some(({ key }) => leftoverKeys.has(key)))
     && (!urgent || Object.keys(recipe.requirements).some((key) => alertKeys.has(key)))
     && searchKey(recipe.title).includes(searchKey(query)))
     .sort((a, b) => (fewMissing ? Number(b.missing.length >= 1 && b.missing.length <= 2)
@@ -358,6 +385,8 @@ function Suggestions({ stock, state, update, initialSaved, initialUrgent, alertK
         <View style={styles.row}>
           <Button role="checkbox" checked={urgent} active={urgent} disabled={!alertKeys.size}
             onPress={() => { setUrgent((value) => !value); setLimit(5); }}>{t('useFirst')}</Button>
+          <Button role="checkbox" checked={onlyLeftovers} active={onlyLeftovers} disabled={!leftoverKeys.size && !onlyLeftovers}
+            onPress={() => { setOnlyLeftovers((value) => !value); setLimit(5); }}>{t('recipesWithLeftovers')}</Button>
           <Button role="checkbox" checked={fewMissing} active={fewMissing}
             onPress={() => { setFewMissing((value) => !value); setLimit(5); }}>{t('fewMissing')}</Button>
         </View>
@@ -1082,9 +1111,18 @@ function Workspace() {
 
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const activeTab = ['favorites', 'urgent'].includes(tab) ? 'recipes' : tab === 'weekly' ? 'shopping' : tab;
+  const activeTab = ['favorites', 'urgent', 'leftovers'].includes(tab) ? 'recipes' : tab === 'weekly' ? 'shopping' : tab;
   const inventory = state?.inventory ?? [];
   const alerts = useSoon(inventory, today);
+  const leftoverKeys = leftoverProducts(inventory, state?.device.leftovers ?? [], today);
+  const reminders = useExpiryNotifications(state?.inventory, state?.device.expiryReminders, t, language);
+
+  async function toggleReminders() {
+    const enabled = !state.device.expiryReminders;
+    if (enabled && !(await reminders.enable())) return;
+    if (!enabled) reminders.clearError();
+    setState((current) => ({ ...current, device: { ...current.device, expiryReminders: enabled } }));
+  }
   const alertKeys = new Set(alerts.map(({ key }) => key));
   const soonKeys = new Set(alerts.filter(({ useBy }) => useBy >= today).map(({ key }) => key));
   const stock = availableInventory(inventory, today, state?.device.staples);
@@ -1144,10 +1182,11 @@ function Workspace() {
               {!state ? (error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
                 : <ActivityIndicator accessibilityLabel={t('loading')} color={palette.accent} />)
                 : tab === 'pantry' ? <Pantry inventory={state.inventory} activity={state.activity} device={state.device} update={setState}
-                  today={today} alerts={alerts} openAlerts={() => setTab('urgent')} offerUndo={offerUndo} cameraAllowed={!settingsOpen} />
+                  today={today} alerts={alerts} openAlerts={() => setTab('urgent')} openLeftovers={() => setTab('leftovers')}
+                  leftoverKeys={leftoverKeys} reminders={reminders} toggleReminders={toggleReminders} offerUndo={offerUndo} cameraAllowed={!settingsOpen} />
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'}
-                      initialUrgent={tab === 'urgent'} alertKeys={alertKeys} soonKeys={soonKeys} removeMeal={removeMeal} />
+                      initialUrgent={tab === 'urgent'} initialLeftovers={tab === 'leftovers'} leftoverKeys={leftoverKeys} alertKeys={alertKeys} soonKeys={soonKeys} removeMeal={removeMeal} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} openWeek={() => setTab('weekly')} offerUndo={offerUndo} />
                       : tab === 'weekly' ? <WeeklyPlan meals={state.meals} update={setState} removeMeal={removeMeal} today={today}
                         openRecipes={() => setTab('recipes')} close={() => setTab('shopping')} />

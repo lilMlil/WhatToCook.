@@ -3,6 +3,8 @@ import { ingredients, recipes } from './catalog';
 export function restoreDevice(saved) {
   return {
     barcodeNames: saved?.barcodeNames && typeof saved.barcodeNames === 'object' ? saved.barcodeNames : {},
+    leftovers: Array.isArray(saved?.leftovers) ? saved.leftovers : [],
+    expiryReminders: saved?.expiryReminders === true,
     staples: Array.isArray(saved?.staples) ? saved.staples : [],
     hiddenShopping: Array.isArray(saved?.hiddenShopping) ? saved.hiddenShopping : [],
     quickStartStarted: saved?.quickStartStarted === true,
@@ -144,13 +146,16 @@ export function cookMeal(state, meal, now, today) {
     amounts.set(item.id, item.amount - used);
   }
 
+  const inventory = state.inventory.flatMap((item) => {
+    if (!amounts.has(item.id)) return [item];
+    const amount = amounts.get(item.id);
+    return amount > 0 ? [{ ...item, amount }] : [];
+  });
   return {
     ...state,
-    inventory: state.inventory.flatMap((item) => {
-      if (!amounts.has(item.id)) return [item];
-      const amount = amounts.get(item.id);
-      return amount > 0 ? [{ ...item, amount }] : [];
-    }),
+    inventory,
+    device: { ...state.device, leftovers: (state.device?.leftovers ?? [])
+      .filter((id) => inventory.some((item) => item.id === id)) },
     meals: state.meals.filter(({ id }) => id !== planned.id),
     checked: {},
     activity: [...state.activity, { action: 'cooked', recipeId: recipe.id, at: new Date(now).toISOString() }],
@@ -163,6 +168,25 @@ export function daysToUseBy(useBy, today) {
 
 export function useSoon(inventory, today) {
   return inventory.filter(({ useBy }) => useBy && daysToUseBy(useBy, today) <= 3);
+}
+
+export function leftoverProducts(inventory, marked, today) {
+  return new Set(inventory.filter(({ id, useBy }) => marked.includes(id) && (!useBy || useBy >= today))
+    .map(({ key }) => key));
+}
+
+export function expirySchedule(inventory, now) {
+  const dates = new Map();
+  for (const { useBy } of inventory) {
+    if (!useBy || !validDate(useBy)) continue;
+    const [year, month, day] = useBy.split('-').map(Number);
+    const expires = new Date(year, month - 1, day, 9);
+    const eve = new Date(year, month - 1, day - 1, 9);
+    for (const time of [+eve, +expires]) {
+      if (time > +now) dates.set(time, (dates.get(time) ?? 0) + 1);
+    }
+  }
+  return [...dates].sort(([a], [b]) => a - b).slice(0, 30);
 }
 
 export function restorePosition(items, item, index) {

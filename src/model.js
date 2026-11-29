@@ -2,6 +2,7 @@ import { ingredients, recipes } from './catalog';
 
 export function restoreDevice(saved) {
   return {
+    barcodeNames: saved?.barcodeNames && typeof saved.barcodeNames === 'object' ? saved.barcodeNames : {},
     staples: Array.isArray(saved?.staples) ? saved.staples : [],
     hiddenShopping: Array.isArray(saved?.hiddenShopping) ? saved.hiddenShopping : [],
     quickStartStarted: saved?.quickStartStarted === true,
@@ -11,6 +12,14 @@ export function restoreDevice(saved) {
 
 export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' }, purchases: [], device: restoreDevice() };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
+
+export function productBarcode(value) {
+  const code = value.trim().replace(/\s/g, '');
+  if (!/^(?:\d{8}|\d{12,14})$/.test(code)) return null;
+  const digits = [...code].reverse().map(Number);
+  const sum = digits.reduce((total, digit, index) => total + digit * (index % 2 ? 3 : 1), 0);
+  return sum % 10 === 0 ? code.padStart(14, '0') : null;
+}
 
 export function restoreState(saved) {
   return {

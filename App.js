@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Image, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet,
   Text, TextInput, View,
@@ -8,10 +8,11 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { isOnWaitlist, supabase, useAccount } from './src/account';
 import { useDataSync } from './src/sync';
 import { proPrices } from './src/plans';
+import BarcodeCamera from './src/barcodeCamera';
 import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
 import {
-  assess, availableInventory, cookMeal, daysToUseBy, hasProAccess, initialState, monthlySpending, pantryDetails, parsePositiveNumber,
+  assess, availableInventory, cookMeal, daysToUseBy, hasProAccess, initialState, monthlySpending, pantryDetails, parsePositiveNumber, productBarcode,
   requirementsFor, restoreDevice, restorePosition, restoreState, useSoon, visibleShopping, weeklyBudgetPlan, weeklySummary,
 } from './src/model';
 
@@ -90,12 +91,67 @@ function PantryItemEdit({ item, update, close }) {
   );
 }
 
-function Pantry({ inventory, activity, device, update, today, alerts, openAlerts, offerUndo }) {
+function BarcodeEntry({ onCode, onClose, cameraAllowed, startCamera }) {
+  const { styles, t } = useContext(Appearance);
+  const [camera, setCamera] = useState(startCamera);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+
+  const cameraError = useCallback((key) => {
+    setError(key);
+    setCamera(false);
+  }, []);
+
+  const accept = useCallback((input) => {
+    setCamera(false);
+    const code = productBarcode(input);
+    if (!code) {
+      setValue(input);
+      setError('barcodeInvalid');
+      return;
+    }
+    onCode(code);
+  }, [onCode]);
+
+  return (
+    <View style={styles.card}>
+      {camera && cameraAllowed && <>
+        <Text style={styles.body}>{t('barcodeAim')}</Text>
+        <BarcodeCamera onScan={accept} onError={cameraError} style={styles.barcodePreview} />
+      </>}
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+      <Field label={t('barcodeField')} value={value} onFocus={() => setCamera(false)}
+        onChangeText={setValue} autoComplete="off" keyboardType="number-pad" maxLength={22} />
+      <View style={styles.row}>
+        <Button active disabled={!value.trim()} onPress={() => accept(value)}>{t('barcodeUse')}</Button>
+        {!camera && cameraAllowed && <Button onPress={() => { setCamera(true); setError(''); }}>{t('scanBarcode')}</Button>}
+        <Button onPress={onClose}>{t('cancel')}</Button>
+      </View>
+    </View>
+  );
+}
+
+function Pantry({ inventory, activity, device, update, today, alerts, openAlerts, offerUndo, cameraAllowed }) {
   const { styles, t, nameOf, amountOf, ingredientKey, ingredientMatches, unitOf } = useContext(Appearance);
   const [query, setQuery] = useState('');
   const [amount, setAmount] = useState('');
   const [useBy, setUseBy] = useState('');
   const [error, setError] = useState('');
+  const [barcodeEntry, setBarcodeEntry] = useState(null);
+  const [barcode, setBarcode] = useState(null);
+  const remembered = barcode ? device.barcodeNames[barcode] : null;
+  const acceptBarcode = useCallback((code) => {
+    const product = device.barcodeNames[code];
+    setBarcode(code);
+    setBarcodeEntry(null);
+    setQuery(product ? product.key.startsWith('custom:') ? product.name : nameOf(product.key) : '');
+    setError('');
+  }, [device.barcodeNames, nameOf]);
+
+  useEffect(() => {
+    if (!cameraAllowed) setBarcodeEntry(null);
+  }, [cameraAllowed]);
+
   const usage = new Map();
   for (const entry of activity) {
     if (entry.action === 'used' && entry.key && !entry.key.startsWith('custom:')) {
@@ -126,11 +182,15 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
     const item = { id: newId(), key, ...details };
     update((state) => {
       const inventory = [...state.inventory, item];
-      return { ...state, inventory, device: quickStart ? {
-        ...state.device, quickStartStarted: true, quickStartSkipped: inventory.length >= 3,
-      } : state.device };
+      let device = state.device;
+      if (quickStart) device = { ...device, quickStartStarted: true, quickStartSkipped: inventory.length >= 3 };
+      if (barcode) device = { ...device, barcodeNames: {
+        ...device.barcodeNames, [barcode]: { key, name: query.trim() },
+      } };
+      return { ...state, inventory, device };
     });
     setQuery('');
+    setBarcode(null);
     setAmount('');
     setUseBy('');
     setError('');
@@ -167,6 +227,16 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
       </View>}
       <View style={styles.card}>
         <Field label={t('product')} value={query} onChangeText={setQuery} placeholder={t('exampleProduct')} maxLength={80} />
+        <View style={styles.row}>
+          <Button onPress={() => setBarcodeEntry('camera')}>{t('scanBarcode')}</Button>
+          <Button onPress={() => setBarcodeEntry('manual')}>{t('enterBarcode')}</Button>
+        </View>
+        {barcodeEntry && <BarcodeEntry key={barcodeEntry} startCamera={barcodeEntry === 'camera'}
+          onCode={acceptBarcode} onClose={() => setBarcodeEntry(null)} cameraAllowed={cameraAllowed} />}
+        {barcode && <View style={styles.row}>
+          <Text accessibilityLiveRegion="polite" style={styles.body}>{t(remembered ? 'barcodeRemembered' : 'barcodeNew')}</Text>
+          <Button onPress={() => setBarcode(null)}>{t('barcodeClear')}</Button>
+        </View>}
         <View style={styles.row}>
           {matches.map((match) => <Button key={match} active={query === nameOf(match)}
             onPress={() => setQuery(nameOf(match))}>{nameOf(match)}</Button>)}
@@ -1037,7 +1107,7 @@ function Workspace() {
               {!state ? (error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
                 : <ActivityIndicator accessibilityLabel={t('loading')} color={palette.accent} />)
                 : tab === 'pantry' ? <Pantry inventory={state.inventory} activity={state.activity} device={state.device} update={setState}
-                  today={today} alerts={alerts} openAlerts={() => setTab('urgent')} offerUndo={offerUndo} />
+                  today={today} alerts={alerts} openAlerts={() => setTab('urgent')} offerUndo={offerUndo} cameraAllowed={!settingsOpen} />
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'}
                       initialUrgent={tab === 'urgent'} alertKeys={alertKeys} soonKeys={soonKeys} removeMeal={removeMeal} />
@@ -1071,6 +1141,7 @@ export default function App() {
 }
 
 const createStyles = (palette) => StyleSheet.create({
+  barcodePreview: { height: 220, borderRadius: 14, overflow: 'hidden', backgroundColor: palette.canvas },
   expiryBadge: { alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5,
     backgroundColor: palette.summary },
   snackbar: { padding: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8,

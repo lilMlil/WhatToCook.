@@ -133,8 +133,8 @@ function BarcodeEntry({ onCode, onClose, cameraAllowed, startCamera }) {
   );
 }
 
-function Pantry({ inventory, activity, device, update, today, alerts, openAlerts, openLeftovers, leftoverKeys, reminders, toggleReminders, offerUndo, cameraAllowed }) {
-  const { styles, t, nameOf, amountOf, ingredientKey, ingredientMatches, unitOf } = useContext(Appearance);
+function Pantry({ inventory, stock, activity, device, update, today, alerts, openAlerts, openLeftovers, leftoverKeys, reminders, toggleReminders, offerUndo, cameraAllowed }) {
+  const { styles, t, nameOf, amountOf, ingredientKey, ingredientMatches, unitOf, recipes } = useContext(Appearance);
   const [query, setQuery] = useState('');
   const [amount, setAmount] = useState('');
   const [useBy, setUseBy] = useState('');
@@ -178,6 +178,15 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
       return { ...current, device: { ...current.device, leftovers } };
     });
   }
+
+  const expiringKeys = new Set(alerts.filter(({ useBy }) => useBy >= today).map(({ key }) => key));
+  const expiringRecipes = expiringKeys.size ? recipes.map((recipe) => {
+    const requirements = requirementsFor(recipe, 2);
+    const expiring = Object.keys(requirements).filter((key) => expiringKeys.has(key) && stock[key] > 0);
+    return { recipe, expiring, missing: assess(requirements, stock).missing.length };
+  }).filter(({ expiring }) => expiring.length)
+    .sort((a, b) => b.expiring.length - a.expiring.length || a.missing - b.missing || a.recipe.minutes - b.recipe.minutes)
+    .slice(0, 3) : [];
 
   const soon = alerts.filter(({ useBy }) => useBy >= today).length;
   const expired = alerts.length - soon;
@@ -263,6 +272,13 @@ function Pantry({ inventory, activity, device, update, today, alerts, openAlerts
       </View>
       <Heading>{t('myPantry')}</Heading>
       {!!alerts.length && <Button active onPress={openAlerts}>{alertSummary}</Button>}
+      {!!expiringRecipes.length && <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>{t('expiryRecipeSuggestions')}</Text>
+        {expiringRecipes.map(({ recipe, expiring }) => <View key={recipe.id}>
+          <Text style={styles.label}>{recipe.title}</Text>
+          <Text style={styles.body}>{expiring.map(nameOf).join(', ')}</Text>
+        </View>)}
+      </View>}
       {reminders.supported && <View style={styles.card}>
         <Text style={styles.cardTitle}>{t('expiryReminderTitle')}</Text>
         <Text style={styles.body}>{t('expiryReminderHint')}</Text>
@@ -488,6 +504,7 @@ function Shopping({ state, stock, update, openWeek, offerUndo }) {
   const { styles, t, money, nameOf, amountOf, ingredientKey, unitOf } = useContext(Appearance);
   const [editingPrice, setEditingPrice] = useState(null);
   const [shareText, setShareText] = useState('');
+  const [copied, setCopied] = useState(false);
   const [manualName, setManualName] = useState('');
   const [manualAmount, setManualAmount] = useState('');
   const [manualError, setManualError] = useState('');
@@ -537,15 +554,35 @@ function Shopping({ state, stock, update, openWeek, offerUndo }) {
     }));
   }
 
-  async function shareList() {
-    const message = [t('shoppingList'), ...departments.map(([section, items]) => [
+  function shoppingText() {
+    return [t('shoppingList'), ...departments.map(([section, items]) => [
       t(`department_${section}`),
-      ...items.map((item) => `${!item.manual && selectedKeys.has(item.key) ? '[x]' : '[ ]'} ${item.name ?? nameOf(item.key)} ${amountOf(item.key, item.amount)}`),
-    ].join('\n'))].join('\n\n');
+      ...items.map((item) => {
+        const mark = !item.manual && selectedKeys.has(item.key) ? '[x]' : '[ ]';
+        const price = item.cents == null ? t('manualShoppingNoPrice') : t('estimate', money(item.cents));
+        return `${mark} ${item.name ?? nameOf(item.key)} ${amountOf(item.key, item.amount)} · ${price}`;
+      }),
+    ].join('\n')), `${t('estimatedTotal')}: ${money(total)}`].join('\n\n');
+  }
+
+  async function copyList() {
+    const message = shoppingText();
+    setCopied(false);
+    try {
+      await navigator.clipboard.writeText(message);
+      setShareText('');
+      setCopied(true);
+    } catch {
+      setShareText(message);
+    }
+  }
+
+  async function shareList() {
+    const message = shoppingText();
     try {
       if (Platform.OS !== 'web') await Share.share({ message });
       else if (typeof navigator.share === 'function') await navigator.share({ text: message });
-      else setShareText(message);
+      else await copyList();
     } catch (error) {
       if (error?.name !== 'AbortError') setShareText(message);
     }
@@ -590,7 +627,11 @@ function Shopping({ state, stock, update, openWeek, offerUndo }) {
       {!!state.meals.length && !itemCount && !list.missing.length && <Text style={styles.body}>
         {t(state.device.hiddenShopping.length ? 'shoppingHiddenEmpty' : 'noShopping')}
       </Text>}
-      {!!itemCount && <Button onPress={shareList}>{t('shareList')}</Button>}
+      {!!itemCount && <View style={styles.row}>
+        <Button onPress={shareList}>{t('shareList')}</Button>
+        {Platform.OS === 'web' && <Button onPress={copyList}>{t('copyShoppingList')}</Button>}
+      </View>}
+      {!!itemCount && copied && <Text accessibilityLiveRegion="polite" style={styles.body}>{t('shoppingListCopied')}</Text>}
       {!!shareText && <View style={styles.card}>
         <Text style={styles.body}>{t('shareCopyHint')}</Text>
         <Text selectable style={styles.body}>{shareText}</Text>
@@ -1281,7 +1322,7 @@ function Workspace() {
                 </View>
               ) : error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
                 : <ActivityIndicator accessibilityLabel={t('loading')} color={palette.accent} />)
-                : tab === 'pantry' ? <Pantry inventory={state.inventory} activity={state.activity} device={state.device} update={setState}
+                : tab === 'pantry' ? <Pantry inventory={state.inventory} stock={stock} activity={state.activity} device={state.device} update={setState}
                   today={today} alerts={alerts} openAlerts={() => setTab('urgent')} openLeftovers={() => setTab('leftovers')}
                   leftoverKeys={leftoverKeys} reminders={reminders} toggleReminders={toggleReminders} offerUndo={offerUndo} cameraAllowed={!settingsOpen} />
                   : activeTab === 'recipes'

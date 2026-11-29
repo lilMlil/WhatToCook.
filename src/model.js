@@ -248,17 +248,24 @@ const starterDinnerIds = [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 15, 16, 17, 19, 2
 const dinnerRecipes = recipes.filter(({ id, dinner }) => dinner || starterDinnerIds.includes(id));
 
 export function weeklyBudgetPlan(stock, prices, servings, budgetCents) {
+  const options = dinnerRecipes.map(({ id, requirements }) => ({
+    meal: { id, servings }, requirements: requirementsFor({ requirements }, servings),
+  }));
   function build(prioritizeStock) {
     const meals = [];
-    let available = { ...stock };
+    const available = { ...stock };
+    const combined = {};
+    let cost = 0;
     for (let day = 0; day < 7; day += 1) {
-      const candidates = dinnerRecipes.map((recipe) => {
-        const { id } = recipe;
-        const requirements = requirementsFor(recipe, servings);
+      const previousCosts = Object.fromEntries(assess(combined, stock, prices).missing
+        .map(({ key, cents }) => [key, cents]));
+      const candidates = options.map(({ meal, requirements }) => {
         const { have, cents } = assess(requirements, available, prices);
         const used = have.reduce((sum, item) => sum + item.amount / requirements[item.key], 0);
-        const meal = { id, servings };
-        const total = shoppingFor([...meals, meal], stock, prices).cents;
+        const updated = Object.fromEntries(Object.entries(requirements)
+          .map(([key, amount]) => [key, (combined[key] ?? 0) + amount]));
+        const replacedCost = Object.keys(updated).reduce((sum, key) => sum + (previousCosts[key] ?? 0), 0);
+        const total = cost - replacedCost + assess(updated, stock, prices).cents;
         return { meal, requirements, used, cents, total };
       }).filter(({ total }) => total <= budgetCents);
       candidates.sort((a, b) => (prioritizeStock ? b.used - a.used : a.total - b.total)
@@ -267,11 +274,13 @@ export function weeklyBudgetPlan(stock, prices, servings, budgetCents) {
       if (!candidates.length) break;
       const next = candidates[0];
       meals.push(next.meal);
+      cost = next.total;
       for (const [key, amount] of Object.entries(next.requirements)) {
+        combined[key] = (combined[key] ?? 0) + amount;
         available[key] = Math.max(0, (available[key] ?? 0) - amount);
       }
     }
-    return { meals, cents: shoppingFor(meals, stock, prices).cents };
+    return { meals, cents: cost };
   }
 
   const preferred = build(true);

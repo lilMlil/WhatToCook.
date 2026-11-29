@@ -1,7 +1,8 @@
-import { ingredients, recipes } from './catalog';
+import { ingredients, recipes } from './catalog.js';
 
 export function restoreDevice(saved) {
   return {
+    manualShopping: Array.isArray(saved?.manualShopping) ? saved.manualShopping : [],
     barcodeNames: saved?.barcodeNames && typeof saved.barcodeNames === 'object' ? saved.barcodeNames : {},
     leftovers: Array.isArray(saved?.leftovers) ? saved.leftovers : [],
     expiryReminders: saved?.expiryReminders === true,
@@ -23,14 +24,22 @@ export function productBarcode(value) {
   return sum % 10 === 0 ? code.padStart(14, '0') : null;
 }
 
-export function restoreState(saved) {
+export function manualShoppingItems(items, prices) {
+  return items.map((item) => {
+    const price = prices[item.key] ?? ingredients[item.key]?.[2];
+    return { ...item, cents: price == null ? null : Math.round(item.amount * price * 100), manual: true };
+  });
+}
+
+export function restoreState(saved, now = Date.now()) {
+  const cutoff = now - 90 * 24 * 60 * 60 * 1000;
   return {
     inventory: Array.isArray(saved?.inventory) ? saved.inventory : [],
     favorites: Array.isArray(saved?.favorites) ? saved.favorites : [],
     meals: Array.isArray(saved?.meals) ? saved.meals : [],
     checked: saved?.checked ?? {},
     prices: saved?.prices ?? {},
-    activity: Array.isArray(saved?.activity) ? saved.activity : [],
+    activity: Array.isArray(saved?.activity) ? saved.activity.filter((entry) => Date.parse(entry?.at) >= cutoff) : [],
     profile: { name: saved?.profile?.name ?? '' },
     purchases: Array.isArray(saved?.purchases) ? saved.purchases : [],
   };

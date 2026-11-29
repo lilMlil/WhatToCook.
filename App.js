@@ -14,7 +14,7 @@ import { pickAvatar } from './src/avatarImage';
 import { dietaryTags } from './src/catalog';
 import { createLocale, languages, matchesRecipeTitle } from './src/locale';
 import {
-  assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, leftoverProducts, monthlySpending, pantryDetails, parsePositiveNumber, plannedWeek, productBarcode,
+  assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, leftoverProducts, manualShoppingItems, monthlySpending, pantryDetails, parsePositiveNumber, plannedWeek, productBarcode,
   requirementsFor, restoreDevice, restorePosition, restoreState, useSoon, visibleShopping, weekdays, weeklyBudgetPlan, weeklySummary,
 } from './src/model';
 
@@ -485,13 +485,45 @@ function OwnPriceEditor({ product, price, update, close }) {
 }
 
 function Shopping({ state, stock, update, openWeek, offerUndo }) {
-  const { styles, t, money, nameOf, amountOf } = useContext(Appearance);
+  const { styles, t, money, nameOf, amountOf, ingredientKey, unitOf } = useContext(Appearance);
   const [editingPrice, setEditingPrice] = useState(null);
   const [shareText, setShareText] = useState('');
+  const [manualName, setManualName] = useState('');
+  const [manualAmount, setManualAmount] = useState('');
+  const [manualError, setManualError] = useState('');
+  const manualKey = ingredientKey(manualName);
   const list = visibleShopping(state.meals, stock, state.prices, state.device.hiddenShopping);
-  const departments = groupShopping(list.missing);
+  const manual = manualShoppingItems(state.device.manualShopping, state.prices);
+  const itemCount = list.missing.length + manual.length;
+  const total = list.cents + manual.reduce((sum, item) => sum + (item.cents ?? 0), 0);
+  const departments = groupShopping([...list.missing, ...manual]);
   const selected = list.missing.filter((item) => state.checked[item.key] === item.amount);
   const selectedKeys = new Set(selected.map((item) => item.key));
+
+  function addManual() {
+    if (!manualName.trim()) return setManualError('productError');
+    const amount = parsePositiveNumber(manualAmount);
+    if (amount === null) return setManualError('quantityError');
+    const item = { id: newId(), key: manualKey, name: manualName.trim(), amount };
+    update((current) => ({
+      ...current, device: { ...current.device, manualShopping: [...current.device.manualShopping, item] },
+    }));
+    setManualName('');
+    setManualAmount('');
+    setManualError('');
+  }
+
+  function removeManual(id) {
+    const index = state.device.manualShopping.findIndex((item) => item.id === id);
+    const item = state.device.manualShopping[index];
+    if (!item) return;
+    update((current) => ({
+      ...current, device: { ...current.device, manualShopping: current.device.manualShopping.filter((entry) => entry.id !== id) },
+    }));
+    offerUndo((current) => ({
+      ...current, device: { ...current.device, manualShopping: restorePosition(current.device.manualShopping, item, index) },
+    }));
+  }
 
   function removeProduct(key) {
     const checked = state.checked[key];
@@ -508,7 +540,7 @@ function Shopping({ state, stock, update, openWeek, offerUndo }) {
   async function shareList() {
     const message = [t('shoppingList'), ...departments.map(([section, items]) => [
       t(`department_${section}`),
-      ...items.map(({ key, amount }) => `${selectedKeys.has(key) ? '[x]' : '[ ]'} ${nameOf(key)} ${amountOf(key, amount)}`),
+      ...items.map((item) => `${!item.manual && selectedKeys.has(item.key) ? '[x]' : '[ ]'} ${item.name ?? nameOf(item.key)} ${amountOf(item.key, item.amount)}`),
     ].join('\n'))].join('\n\n');
     try {
       if (Platform.OS !== 'web') await Share.share({ message });
@@ -541,16 +573,24 @@ function Shopping({ state, stock, update, openWeek, offerUndo }) {
     <>
       <Heading>{t('shoppingList')}</Heading>
       <Button onPress={openWeek}>{t('weeklyPlan')}</Button>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('manualShoppingTitle')}</Text>
+        <Field label={t('product')} value={manualName} onChangeText={setManualName} maxLength={80} />
+        <Field label={t('manualShoppingAmount', unitOf(manualKey))} value={manualAmount}
+          onChangeText={setManualAmount} keyboardType="decimal-pad" maxLength={9} />
+        {!!manualError && <Text accessibilityRole="alert" style={styles.error}>{t(manualError)}</Text>}
+        <Button onPress={addManual}>{t('manualShoppingAdd')}</Button>
+      </View>
       <View style={[styles.card, styles.summary]}>
         <Text style={styles.label}>{t('estimatedTotal')}</Text>
-        <Text style={styles.total}>{money(list.cents)}</Text>
-        <Text style={styles.body}>{t('shoppingSummary', state.meals.length, list.missing.length)}</Text>
+        <Text style={styles.total}>{money(total)}</Text>
+        <Text style={styles.body}>{t('shoppingSummary', state.meals.length, itemCount)}</Text>
       </View>
-      {!state.meals.length && <Text style={styles.body}>{t('noPlan')}</Text>}
-      {!!state.meals.length && !list.missing.length && <Text style={styles.body}>
+      {!state.meals.length && !itemCount && <Text style={styles.body}>{t('noPlan')}</Text>}
+      {!!state.meals.length && !itemCount && !list.missing.length && <Text style={styles.body}>
         {t(state.device.hiddenShopping.length ? 'shoppingHiddenEmpty' : 'noShopping')}
       </Text>}
-      {!!list.missing.length && <Button onPress={shareList}>{t('shareList')}</Button>}
+      {!!itemCount && <Button onPress={shareList}>{t('shareList')}</Button>}
       {!!shareText && <View style={styles.card}>
         <Text style={styles.body}>{t('shareCopyHint')}</Text>
         <Text selectable style={styles.body}>{shareText}</Text>
@@ -559,7 +599,16 @@ function Shopping({ state, stock, update, openWeek, offerUndo }) {
       {departments.map(([section, items]) => (
         <View key={section} style={styles.department}>
           <Text accessibilityRole="header" style={styles.cardTitle}>{t(`department_${section}`)}</Text>
-          {items.map(({ key, amount, cents }) => (
+          {items.map(({ key, amount, cents, manual, id, name }) => manual ? (
+            <View key={id} style={styles.card}>
+              <Text style={styles.label}>{name} · {amountOf(key, amount)}</Text>
+              <Text style={styles.body}>{cents === null ? t('manualShoppingNoPrice') : t('estimate', money(cents))}</Text>
+              <View style={styles.row}>
+                <Button accessibilityLabel={t('removeShoppingItem', name)}
+                  onPress={() => removeManual(id)}>{t('removeItem')}</Button>
+              </View>
+            </View>
+          ) : (
             <View key={key} style={styles.card}>
               <Button role="checkbox" checked={selectedKeys.has(key)} active={selectedKeys.has(key)}
                 onPress={() => update((current) => ({
@@ -940,8 +989,15 @@ function Profile({ state, reset, openFavorites, account, sync, open }) {
       {!account.ready ? <ActivityIndicator accessibilityLabel={t('accountLoading')} />
         : account.user ? <AccountEditor key={account.user.id} account={account} />
           : <AuthForm initialName={state.profile.name} />}
+      {(sync.mode === 'conflict' || sync.mode === 'reset') && <View style={styles.card}>
+        <Text style={styles.body}>{t(sync.mode === 'conflict' ? 'syncConflict' : 'syncResetPaused')}</Text>
+        <View style={styles.row}>
+          <Button onPress={sync.useAccountCopy}>{t('syncUseAccount')}</Button>
+          {sync.mode === 'conflict' && <Button onPress={sync.usePhoneCopy}>{t('syncUsePhone')}</Button>}
+        </View>
+      </View>}
       {!!sync?.error && <Text accessibilityRole="alert" style={styles.error}>{t('syncError')}</Text>}
-      {!!sync?.savedAt && <Text accessibilityLiveRegion="polite" style={styles.body}>
+      {sync.mode === 'ready' && !!sync.savedAt && <Text accessibilityLiveRegion="polite" style={styles.body}>
         {t('syncedOk', timeOf(sync.savedAt))}
       </Text>}
       <View style={styles.card}>
@@ -1216,7 +1272,7 @@ function Workspace() {
                         ? <PlansScreen account={account} initialName={state.profile.name} close={() => setTab('profile')} />
                         : tab === 'budget' ? <BudgetScreen stock={stock} prices={state.prices} close={() => setTab('profile')} />
                           : tab === 'spending' ? <SpendingScreen purchases={state.purchases} close={() => setTab('profile')} />
-                            : <Profile state={state} account={account} sync={sync} reset={() => { setUndo(null); setState(initialState); }}
+                            : <Profile state={state} account={account} sync={sync} reset={() => { setUndo(null); sync.resetLocal(); }}
                               open={setTab} openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             {undo && <View style={styles.snackbar}>

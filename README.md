@@ -12,7 +12,7 @@ Tick the products you bought and move them into the pantry in one step.
 The app contains 24 starter recipes. Prices are illustrative EUR estimates for
 the quantity needed, so actual checkout prices may differ. For an ingredient entered
 without a quantity, the app assumes there is enough. Pantry, favorites, shopping
-and usage history are stored on the device. Export and deletion are available
+and usage history are stored on the device and synced to the account when signed in. Export and local reset are available
 under Profile → My data. The profile links to favorites and supports an account name and photo when
 Supabase is configured.
 
@@ -60,6 +60,8 @@ fallback when the variables are empty. Use the publishable key only.
 In Authentication → Providers → Email, enable Email. If Confirm email is
 enabled, each new user must confirm their address before signing in.
 
-Supabase stores the account, name and profile photo. Pantry, favorites,
-shopping and activity history stay on the device. Local data deletion in the
-app is separate from Supabase account management.
+Supabase stores the account, profile and photo. When signed in, the pantry,
+favorites, meal plan, shopping check marks, prices, activity, purchase history
+and local profile name are also saved to the account. Device-only settings
+and manual shopping entries stay on the device. Reset clears the device copy
+and leaves the account copy available for recovery.

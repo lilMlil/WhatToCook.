@@ -228,3 +228,32 @@ export function monthlySpending(purchases, month) {
   const lines = Object.entries(totals).sort((a, b) => b[1] - a[1]);
   return { lines, total: lines.reduce((sum, [, cents]) => sum + cents, 0) };
 }
+
+// Store order is independent of the categories used in spending reports.
+const shoppingDepartments = {
+  produce: categories.vegetables,
+  bakery: ['bread'],
+  refrigerated: [...categories.dairy, 'egg'],
+  meat: ['chicken'],
+  dry: ['rice', 'pasta', 'lentil', 'oats', 'flour', 'salt', 'oil', 'sugar'],
+  canned: ['beans', 'chickpea', 'tuna'],
+  frozen: ['peas'],
+};
+
+export function groupShopping(items) {
+  const groups = Object.fromEntries([...Object.keys(shoppingDepartments), 'other'].map((key) => [key, []]));
+  for (const item of items) {
+    const section = Object.keys(shoppingDepartments).find((key) => shoppingDepartments[key].includes(item.key));
+    groups[section ?? 'other'].push(item);
+  }
+  return Object.entries(groups).filter(([, items]) => items.length);
+}
+
+export const weekdays = [0, 1, 2, 3, 4, 5, 6];
+
+export function plannedWeek(meals) {
+  return [null, ...weekdays].map((day) => ({
+    day,
+    meals: meals.filter((meal) => (weekdays.includes(meal.day) ? meal.day : null) === day),
+  }));
+}

@@ -12,8 +12,8 @@ import BarcodeCamera from './src/barcodeCamera';
 import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
 import {
-  assess, availableInventory, cookMeal, daysToUseBy, hasProAccess, initialState, monthlySpending, pantryDetails, parsePositiveNumber, productBarcode,
-  requirementsFor, restoreDevice, restorePosition, restoreState, useSoon, visibleShopping, weeklyBudgetPlan, weeklySummary,
+  assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, monthlySpending, pantryDetails, parsePositiveNumber, plannedWeek, productBarcode,
+  requirementsFor, restoreDevice, restorePosition, restoreState, useSoon, visibleShopping, weekdays, weeklyBudgetPlan, weeklySummary,
 } from './src/model';
 
 const storageKey = 'whattocook.v1';
@@ -433,12 +433,12 @@ function OwnPriceEditor({ product, price, update, close }) {
   );
 }
 
-function Shopping({ state, stock, update, today, removeMeal, offerUndo }) {
-  const { styles, t, money, nameOf, amountOf, recipes } = useContext(Appearance);
-  const [lastCooked, setLastCooked] = useState('');
+function Shopping({ state, stock, update, openWeek, offerUndo }) {
+  const { styles, t, money, nameOf, amountOf } = useContext(Appearance);
   const [editingPrice, setEditingPrice] = useState(null);
   const [shareText, setShareText] = useState('');
   const list = visibleShopping(state.meals, stock, state.prices, state.device.hiddenShopping);
+  const departments = groupShopping(list.missing);
   const selected = list.missing.filter((item) => state.checked[item.key] === item.amount);
   const selectedKeys = new Set(selected.map((item) => item.key));
 
@@ -455,8 +455,10 @@ function Shopping({ state, stock, update, today, removeMeal, offerUndo }) {
   }
 
   async function shareList() {
-    const message = [t('shoppingList'), ...list.missing.map(({ key, amount }) =>
-      `${selectedKeys.has(key) ? '[x]' : '[ ]'} ${nameOf(key)} ${amountOf(key, amount)}`)].join('\n');
+    const message = [t('shoppingList'), ...departments.map(([section, items]) => [
+      t(`department_${section}`),
+      ...items.map(({ key, amount }) => `${selectedKeys.has(key) ? '[x]' : '[ ]'} ${nameOf(key)} ${amountOf(key, amount)}`),
+    ].join('\n'))].join('\n\n');
     try {
       if (Platform.OS !== 'web') await Share.share({ message });
       else if (typeof navigator.share === 'function') await navigator.share({ text: message });
@@ -487,6 +489,7 @@ function Shopping({ state, stock, update, today, removeMeal, offerUndo }) {
   return (
     <>
       <Heading>{t('shoppingList')}</Heading>
+      <Button onPress={openWeek}>{t('weeklyPlan')}</Button>
       <View style={[styles.card, styles.summary]}>
         <Text style={styles.label}>{t('estimatedTotal')}</Text>
         <Text style={styles.total}>{money(list.cents)}</Text>
@@ -502,51 +505,85 @@ function Shopping({ state, stock, update, today, removeMeal, offerUndo }) {
         <Text selectable style={styles.body}>{shareText}</Text>
         <Button onPress={() => setShareText('')}>{t('close')}</Button>
       </View>}
-      {list.missing.map(({ key, amount, cents }) => (
-        <View key={key} style={styles.card}>
-          <Button role="checkbox" checked={selectedKeys.has(key)} active={selectedKeys.has(key)}
-            onPress={() => update((current) => ({
-              ...current, checked: { ...current.checked, [key]: selectedKeys.has(key) ? null : amount },
-            }))}>{selectedKeys.has(key) ? '✓ ' : '○ '}{nameOf(key)} · {amountOf(key, amount)}</Button>
-          <Text style={styles.body}>{t('estimate', money(cents))}</Text>
-          {state.prices[key] != null && <Text style={styles.meta}>{t('ownPriceNote')}</Text>}
-          {editingPrice === key
-            ? <OwnPriceEditor product={key} price={state.prices[key]} update={update} close={() => setEditingPrice(null)} />
-            : <View style={styles.row}>
-              <Button accessibilityLabel={t('setOwnPriceFor', nameOf(key))}
-                onPress={() => setEditingPrice(key)}>{t('setOwnPrice')}</Button>
-              <Button accessibilityLabel={t('removeShoppingItem', nameOf(key))}
-                onPress={() => removeProduct(key)}>{t('removeItem')}</Button>
-            </View>}
+      {departments.map(([section, items]) => (
+        <View key={section} style={styles.department}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>{t(`department_${section}`)}</Text>
+          {items.map(({ key, amount, cents }) => (
+            <View key={key} style={styles.card}>
+              <Button role="checkbox" checked={selectedKeys.has(key)} active={selectedKeys.has(key)}
+                onPress={() => update((current) => ({
+                  ...current, checked: { ...current.checked, [key]: selectedKeys.has(key) ? null : amount },
+                }))}>{selectedKeys.has(key) ? '✓ ' : '○ '}{nameOf(key)} · {amountOf(key, amount)}</Button>
+              <Text style={styles.body}>{t('estimate', money(cents))}</Text>
+              {state.prices[key] != null && <Text style={styles.meta}>{t('ownPriceNote')}</Text>}
+              {editingPrice === key
+                ? <OwnPriceEditor product={key} price={state.prices[key]} update={update} close={() => setEditingPrice(null)} />
+                : <View style={styles.row}>
+                  <Button accessibilityLabel={t('setOwnPriceFor', nameOf(key))}
+                    onPress={() => setEditingPrice(key)}>{t('setOwnPrice')}</Button>
+                  <Button accessibilityLabel={t('removeShoppingItem', nameOf(key))}
+                    onPress={() => removeProduct(key)}>{t('removeItem')}</Button>
+                </View>}
+            </View>
+          ))}
         </View>
       ))}
       {!!list.missing.length && <Button active disabled={!selected.length} onPress={transfer}>{t('transfer')}</Button>}
-      {(state.meals.length > 0 || !!lastCooked) && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{t('plannedMeals')}</Text>
-          {state.meals.map((meal) => {
-            const recipe = recipes.find(({ id }) => id === meal.id);
-            if (!recipe) return null;
-            return (
-              <View key={meal.id} style={styles.field}>
-                <Text style={styles.label}>{recipe.title} · {t('servingCount', meal.servings)}</Text>
-                <View style={styles.row}>
-                  <Button active accessibilityLabel={t('cookedMeal', recipe.title)} onPress={() => {
-                    const now = new Date();
-                    update((current) => cookMeal(current, meal, now, today));
-                    setLastCooked(recipe.title);
-                  }}>{t('cooked')}</Button>
-                  <Button accessibilityLabel={t('removeMeal', recipe.title)}
-                    onPress={() => removeMeal(meal.id)}>{t('removePlannedMeal')}</Button>
-                </View>
-              </View>
-            );
-          })}
-          {!!lastCooked && <Text accessibilityLiveRegion="polite" style={styles.body}>{t('cookedDone', lastCooked)}</Text>}
-        </View>
-      )}
     </>
   );
+}
+
+function WeeklyPlan({ meals, update, removeMeal, today, openRecipes, close }) {
+  const { styles, t, recipes, weekdayOf } = useContext(Appearance);
+  const [editing, setEditing] = useState(null);
+  const [lastCooked, setLastCooked] = useState('');
+  const todayIndex = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const labelFor = (day) => day === null ? t('noMealDay') : weekdayOf(day);
+
+  function assignDay(id, day) {
+    update((current) => ({
+      ...current, meals: current.meals.map((meal) => meal.id === id ? { ...meal, day } : meal),
+    }));
+    setEditing(null);
+  }
+
+  return <>
+    <Heading>{t('weeklyPlan')}</Heading>
+    <View style={styles.row}>
+      <Button onPress={close}>{t('shoppingList')}</Button>
+      <Button onPress={openRecipes}>{t('recipes')}</Button>
+    </View>
+    {!!lastCooked && <Text accessibilityLiveRegion="polite" style={styles.body}>{t('cookedDone', lastCooked)}</Text>}
+    {!meals.length && <Text style={styles.body}>{t('noPlan')}</Text>}
+    {plannedWeek(meals).map(({ day, meals: entries }) => (day !== null || entries.length > 0) && (
+      <View key={day ?? 'unscheduled'} style={[styles.card, day === todayIndex && styles.summary]}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>{labelFor(day)}</Text>
+        {!entries.length && <Text style={styles.body}>{t('dayEmpty')}</Text>}
+        {entries.map((meal) => {
+          const recipe = recipes.find(({ id }) => id === meal.id);
+          if (!recipe) return null;
+          return <View key={meal.id} style={styles.department}>
+            <Text style={styles.label}>{recipe.title} · {t('servingCount', meal.servings)}</Text>
+            <View style={styles.row}>
+              <Button onPress={() => setEditing(editing === meal.id ? null : meal.id)} expanded={editing === meal.id}
+                accessibilityLabel={t('chooseMealDayFor', recipe.title)}>{t('chooseMealDay')}</Button>
+              <Button active accessibilityLabel={t('cookedMeal', recipe.title)} onPress={() => {
+                const now = new Date();
+                update((current) => cookMeal(current, meal, now, today));
+                setLastCooked(recipe.title);
+              }}>{t('cooked')}</Button>
+              <Button accessibilityLabel={t('removeMeal', recipe.title)}
+                onPress={() => removeMeal(meal.id)}>{t('removePlannedMeal')}</Button>
+            </View>
+            {editing === meal.id && <View style={styles.row}>
+              {[...weekdays, null].map((option) => <Button key={option ?? 'none'}
+                active={(meal.day ?? null) === option} onPress={() => assignDay(meal.id, option)}>{labelFor(option)}</Button>)}
+            </View>}
+          </View>;
+        })}
+      </View>
+    ))}
+  </>;
 }
 
 function AuthForm({ initialName, startSigningUp = true }) {
@@ -1045,7 +1082,7 @@ function Workspace() {
 
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const activeTab = ['favorites', 'urgent'].includes(tab) ? 'recipes' : tab;
+  const activeTab = ['favorites', 'urgent'].includes(tab) ? 'recipes' : tab === 'weekly' ? 'shopping' : tab;
   const inventory = state?.inventory ?? [];
   const alerts = useSoon(inventory, today);
   const alertKeys = new Set(alerts.map(({ key }) => key));
@@ -1111,7 +1148,9 @@ function Workspace() {
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'}
                       initialUrgent={tab === 'urgent'} alertKeys={alertKeys} soonKeys={soonKeys} removeMeal={removeMeal} />
-                    : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} today={today} removeMeal={removeMeal} offerUndo={offerUndo} />
+                    : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} openWeek={() => setTab('weekly')} offerUndo={offerUndo} />
+                      : tab === 'weekly' ? <WeeklyPlan meals={state.meals} update={setState} removeMeal={removeMeal} today={today}
+                        openRecipes={() => setTab('recipes')} close={() => setTab('shopping')} />
                       : tab === 'plans' || (['budget', 'spending'].includes(tab) && !hasProAccess(account.subscription))
                         ? <PlansScreen account={account} initialName={state.profile.name} close={() => setTab('profile')} />
                         : tab === 'budget' ? <BudgetScreen stock={stock} prices={state.prices} close={() => setTab('profile')} />
@@ -1146,6 +1185,7 @@ const createStyles = (palette) => StyleSheet.create({
     backgroundColor: palette.summary },
   snackbar: { padding: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8,
     justifyContent: 'space-between', backgroundColor: palette.summary },
+  department: { gap: 9 },
   spendingTrack: { height: 7, borderRadius: 4, backgroundColor: palette.button, overflow: 'hidden' },
   spendingBar: { height: '100%', borderRadius: 4, backgroundColor: palette.accent },
   safe: { flex: 1, backgroundColor: palette.canvas },

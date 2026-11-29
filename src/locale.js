@@ -102,6 +102,19 @@ const messages = {
   removeItem: ['Noņemt', 'Remove', 'Убрать', 'Retirer'],
   removeShoppingItem: ['Noņemt no saraksta: {0}', 'Remove from shopping list: {0}', 'Убрать из списка покупок: {0}', 'Retirer des courses : {0}'],
   shoppingHiddenEmpty: ['Saraksts ir tukšs. Pievieno ēdienu, lai atjauninātu pirkumus.', 'The list is empty. Add a meal to update your shopping list.', 'Список пуст. Добавь блюдо, чтобы обновить покупки.', 'La liste est vide. Ajoutez un plat pour actualiser les courses.'],
+  weeklyPlan: ['Nedēļas ēdienkarte', 'Weekly meal plan', 'План на неделю', 'Menu de la semaine'],
+  noMealDay: ['Diena nav izvēlēta', 'No day assigned', 'Без выбранного дня', 'Jour non attribué'],
+  dayEmpty: ['Šajā dienā ēdieni nav ieplānoti.', 'No meals planned for this day.', 'На этот день блюда не запланированы.', 'Aucun repas prévu ce jour.'],
+  chooseMealDay: ['Izvēlēties dienu', 'Choose day', 'Выбрать день', 'Choisir le jour'],
+  chooseMealDayFor: ['Izvēlēties dienu ēdienam: {0}', 'Choose day for {0}', 'Выбрать день для блюда: {0}', 'Choisir le jour pour {0}'],
+  department_produce: ['Augļi un dārzeņi', 'Fruit and vegetables', 'Фрукты и овощи', 'Fruits et légumes'],
+  department_bakery: ['Maize un konditoreja', 'Bakery', 'Хлеб и выпечка', 'Boulangerie'],
+  department_refrigerated: ['Piena produkti un olas', 'Dairy and eggs', 'Молочные продукты и яйца', 'Produits laitiers et œufs'],
+  department_meat: ['Gaļa un zivis', 'Meat and fish', 'Мясо и рыба', 'Viandes et poissons'],
+  department_dry: ['Sausie produkti un eļļa', 'Dry goods and oil', 'Бакалея', 'Épicerie sèche et huiles'],
+  department_canned: ['Konservi', 'Canned goods', 'Консервы', 'Conserves'],
+  department_frozen: ['Saldētie produkti', 'Frozen foods', 'Замороженные продукты', 'Surgelés'],
+  department_other: ['Citas preces', 'Other items', 'Другие товары', 'Autres articles'],
   shareList: ['Kopīgot sarakstu', 'Share list', 'Поделиться списком', 'Partager la liste'],
   shareCopyHint: ['Nokopē šo tekstu un nosūti, kur vēlies.', 'Copy this text to share it.', 'Скопируй этот текст и отправь, куда нужно.', 'Copiez ce texte pour le partager.'],
   useSoon: ['Izlieto drīz', 'Use soon', 'Использовать скоро', 'À utiliser bientôt'],
@@ -279,11 +292,16 @@ export function createLocale(language) {
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const price = new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' });
   const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' });
+  const weekday = new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' });
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' });
   const unitOf = (key) => unitLabels[ingredients[key]?.[1] ?? 'шт.'][index];
 
   return {
     t, unitOf,
+    weekdayOf: (day) => {
+      const name = weekday.format(new Date(Date.UTC(2026, 0, 5 + day)));
+      return name[0].toLocaleUpperCase(language) + name.slice(1);
+    },
     monthOf: (value) => month.format(value),
     timeOf: (value) => time.format(new Date(value)),
     nameOf: (key) => ingredients[key]

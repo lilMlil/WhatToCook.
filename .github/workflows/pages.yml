@@ -32,6 +32,7 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v5
       - run: npm ci
+      - run: npm test
       - name: Export Expo web app
         run: |
           # Let Expo read .env when repository variables have not been set.

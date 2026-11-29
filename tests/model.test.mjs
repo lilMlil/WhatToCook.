@@ -4,7 +4,7 @@ import { ingredients, recipes } from '../src/catalog.js';
 import { recipeTranslations } from '../src/recipeTranslations.js';
 import {
   assess, cookMeal, groupShopping, hasProAccess, initialState, manualShoppingItems,
-  productBarcode, requirementsFor, restoreState, shoppingFor, validDate, weeklyBudgetPlan,
+  parseLocalState, productBarcode, requirementsFor, restoreState, shoppingFor, validDate, weeklyBudgetPlan,
 } from '../src/model.js';
 
 test('productBarcode validates the checksum and normalizes GTINs', () => {
@@ -118,4 +118,13 @@ test('expanded recipes keep starter IDs, translations and ingredient pricing ali
   assert.ok(!feta.tags.includes('dairyFree'));
   assert.deepEqual(groupShopping([{ key: 'salmon' }, { key: 'feta' }, { key: 'buckwheat' }])
     .map(([department]) => department), ['refrigerated', 'meat', 'dry']);
+});
+
+test('parseLocalState rejects damaged data and restores missing fields from valid partial data', () => {
+  for (const stored of ['{', 'null', '[]', '{"inventory":[null]}', '{"meals":{}}',
+    '{"device":{"barcodeNames":{"123":null}}}', '{"profile":{"name":[]}}']) {
+    assert.throws(() => parseLocalState(stored));
+  }
+  assert.deepEqual(parseLocalState('{}'), initialState);
+  assert.deepEqual(parseLocalState('{"favorites":[1]}'), { ...initialState, favorites: [1] });
 });

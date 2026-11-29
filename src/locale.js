@@ -1,11 +1,11 @@
-import { additionalProducts } from './catalogExpansion';
-import { ingredients, recipes } from './catalog';
-import { normalized } from './model';
-import { recipeTranslations } from './recipeTranslations';
+import { additionalProducts } from './catalogExpansion.js';
+import { ingredients, recipes } from './catalog.js';
+import { normalized } from './model.js';
+import { recipeTranslations } from './recipeTranslations.js';
 
 export const languages = { lv: 'Latviešu', en: 'English', ru: 'Русский', fr: 'Français' };
 
-const messages = {
+export const messages = {
   settings: ['Iestatījumi', 'Settings', 'Настройки', 'Paramètres'],
   close: ['Aizvērt', 'Close', 'Закрыть', 'Fermer'],
   appearance: ['Izskats', 'Appearance', 'Внешний вид', 'Apparence'],
@@ -235,6 +235,7 @@ const messages = {
   localData: ['Krājumi, izlase, plāns, pirkumi, cenas un vēsture glabājas ierīcē. Kad pieraksties, sinhronizētie dati, ieskaitot vietējo profila vārdu, glabājas arī kontā. Ierīces datu dzēšana noņem vietējo kopiju.', 'Pantry, favorites, plans, shopping, prices and history are stored on this device. When you sign in, synced data, including your local profile name, is also saved to your account. Reset removes the device copy.', 'Запасы, избранное, план, покупки, цены и история хранятся на устройстве. После входа синхронизируемые данные, включая локальное имя профиля, сохраняются и в аккаунте. Сброс удаляет копию на устройстве.', 'Les réserves, favoris, menus, courses, prix et historiques sont stockés sur cet appareil. Après connexion, les données synchronisées, dont le nom du profil local, sont aussi enregistrées dans le compte. La réinitialisation efface la copie sur l’appareil.'],
   export: ['Eksportēt datus', 'Export data', 'Экспортировать данные', 'Exporter les données'],
   exportError: ['Neizdevās eksportēt datus.', 'Could not export data.', 'Не удалось экспортировать данные.', 'Impossible d’exporter les données.'],
+  corruptLocalData: ['Ierīcē saglabātos datus nevar nolasīt. Lai turpinātu, vari dzēst ierīces kopiju.', 'The saved data on this device could not be read. You can reset the device copy to continue.', 'Не удалось прочитать данные на устройстве. Чтобы продолжить, можно сбросить копию на этом устройстве.', 'Impossible de lire les données sur cet appareil. Tu peux réinitialiser la copie locale pour continuer.'],
   resetWarning: ['Tiks dzēsta datu kopija šajā ierīcē. Kontā saglabātā kopija paliks.', 'The copy on this device will be deleted. The copy saved to your account will stay.', 'Копия на этом устройстве будет удалена. Копия в аккаунте сохранится.', 'La copie sur cet appareil sera effacée. La copie enregistrée dans votre compte sera conservée.'],
   resetAll: ['Dzēst visus datus', 'Delete all data', 'Удалить все данные', 'Supprimer toutes les données'],
   cancel: ['Atcelt', 'Cancel', 'Отмена', 'Annuler'],

@@ -14,8 +14,8 @@ import { pickAvatar } from './src/avatarImage';
 import { dietaryTags } from './src/catalog';
 import { createLocale, languages, matchesRecipeTitle } from './src/locale';
 import {
-  assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, leftoverProducts, manualShoppingItems, monthlySpending, pantryDetails, parsePositiveNumber, plannedWeek, productBarcode,
-  requirementsFor, restoreDevice, restorePosition, restoreState, useSoon, visibleShopping, weekdays, weeklyBudgetPlan, weeklySummary,
+  assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, leftoverProducts, manualShoppingItems, monthlySpending, pantryDetails, parseLocalState, parsePositiveNumber, parseSavedObject, plannedWeek, productBarcode,
+  requirementsFor, restorePosition, useSoon, visibleShopping, weekdays, weeklyBudgetPlan, weeklySummary,
 } from './src/model';
 
 const storageKey = 'whattocook.v1';
@@ -1134,7 +1134,12 @@ function Workspace() {
     let active = true;
     AsyncStorage.getItem(preferencesKey).then((stored) => {
       if (!active) return;
-      const saved = stored ? JSON.parse(stored) : defaults;
+      let saved = defaults;
+      try {
+        if (stored !== null) saved = parseSavedObject(stored);
+      } catch {
+        setPreferencesError('readError');
+      }
       setPreferences({
         language: Object.hasOwn(languages, saved?.language) ? saved.language : defaults.language,
         theme: Object.hasOwn(palettes, saved?.theme) ? saved.theme : defaults.theme,
@@ -1166,13 +1171,16 @@ function Workspace() {
   const [tab, setTab] = useState('pantry');
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [confirmRecovery, setConfirmRecovery] = useState(false);
   useEffect(() => {
     let active = true;
     AsyncStorage.getItem(storageKey).then((stored) => {
       if (!active) return;
-      if (!stored) return setState(initialState);
-      const saved = JSON.parse(stored);
-      setState({ ...restoreState(saved), device: restoreDevice(saved.device) });
+      try {
+        setState(stored === null ? initialState : parseLocalState(stored));
+      } catch {
+        setError('corruptLocalData');
+      }
     }).catch(() => {
       if (active) setError('readError');
     });
@@ -1257,7 +1265,21 @@ function Workspace() {
           <View style={settingsOpen ? styles.hidden : styles.page}>
             <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
               {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
-              {!state ? (error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
+              {!state ? (error === 'corruptLocalData' ? (
+                <View style={styles.card}>
+                  {confirmRecovery ? <>
+                    <Text style={styles.body}>{t('resetWarning')}</Text>
+                    <View style={styles.row}>
+                      <Button onPress={() => {
+                        setConfirmRecovery(false);
+                        setError('');
+                        sync.resetLocal();
+                      }}>{t('resetAll')}</Button>
+                      <Button onPress={() => setConfirmRecovery(false)}>{t('cancel')}</Button>
+                    </View>
+                  </> : <Button onPress={() => setConfirmRecovery(true)}>{t('reset')}</Button>}
+                </View>
+              ) : error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
                 : <ActivityIndicator accessibilityLabel={t('loading')} color={palette.accent} />)
                 : tab === 'pantry' ? <Pantry inventory={state.inventory} activity={state.activity} device={state.device} update={setState}
                   today={today} alerts={alerts} openAlerts={() => setTab('urgent')} openLeftovers={() => setTab('leftovers')}

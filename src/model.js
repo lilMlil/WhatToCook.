@@ -17,6 +17,40 @@ export function restoreDevice(saved) {
 export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' }, purchases: [], device: restoreDevice() };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
 
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function parseSavedObject(stored) {
+  const value = JSON.parse(stored);
+  if (!isRecord(value)) throw new TypeError('Expected a saved object');
+  return value;
+}
+
+export function parseLocalState(stored) {
+  const saved = parseSavedObject(stored);
+  const device = saved.device ?? {};
+  const isItem = (item) => isRecord(item) && typeof item.id === 'string' && typeof item.key === 'string';
+  const validAmount = (value) => value === null || (Number.isFinite(value) && value > 0);
+  const shapes = [
+    [saved.inventory, (item) => isItem(item) && validAmount(item.amount)
+      && (item.useBy == null || typeof item.useBy === 'string')],
+    [saved.favorites, Number.isInteger],
+    [saved.meals, (meal) => isRecord(meal) && Number.isInteger(meal.id) && Number.isInteger(meal.servings) && meal.servings > 0],
+    [saved.activity, isRecord],
+    [saved.purchases, isRecord],
+    [device.manualShopping, (item) => isItem(item) && typeof item.name === 'string' && validAmount(item.amount)],
+    ...['staples', 'hiddenShopping', 'leftovers'].map((key) => [device[key], (value) => typeof value === 'string']),
+  ];
+  const records = [saved.device, saved.checked, saved.prices, saved.profile, device.barcodeNames];
+  if (records.some((value) => value !== undefined && !isRecord(value))
+    || shapes.some(([value, check]) => value !== undefined && (!Array.isArray(value) || !value.every(check)))
+    || Object.values(device.barcodeNames ?? {}).some((entry) => !isRecord(entry)
+      || typeof entry.key !== 'string' || typeof entry.name !== 'string')
+    || (saved.profile?.name !== undefined && typeof saved.profile.name !== 'string')) {
+    throw new TypeError('Invalid saved app data');
+  }
+  return { ...restoreState(saved), device: restoreDevice(device) };
+}
+
 export function productBarcode(value) {
   const code = value.trim().replace(/\s/g, '');
   if (!/^(?:\d{8}|\d{12,14})$/.test(code)) return null;

@@ -11,7 +11,8 @@ import { useDataSync } from './src/sync';
 import { proPrices } from './src/plans';
 import BarcodeCamera from './src/barcodeCamera';
 import { pickAvatar } from './src/avatarImage';
-import { createLocale, languages, searchKey } from './src/locale';
+import { dietaryTags } from './src/catalog';
+import { createLocale, languages, matchesRecipeTitle } from './src/locale';
 import {
   assess, availableInventory, cookMeal, daysToUseBy, groupShopping, hasProAccess, initialState, leftoverProducts, monthlySpending, pantryDetails, parsePositiveNumber, plannedWeek, productBarcode,
   requirementsFor, restoreDevice, restorePosition, restoreState, useSoon, visibleShopping, weekdays, weeklyBudgetPlan, weeklySummary,
@@ -330,6 +331,7 @@ function Suggestions({ stock, state, update, initialSaved, initialUrgent, initia
   const [onlyLeftovers, setOnlyLeftovers] = useState(initialLeftovers);
   const [fewMissing, setFewMissing] = useState(false);
   const [expanded, setExpanded] = useState(null);
+  const [diet, setDiet] = useState([]);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(5);
   const maxPrice = budget.trim() ? Number(budget.replace(',', '.')) : Infinity;
@@ -342,7 +344,8 @@ function Suggestions({ stock, state, update, initialSaved, initialUrgent, initia
     && (!onlyHave || recipe.missing.length === 0)
     && (!onlyLeftovers || recipe.have.some(({ key }) => leftoverKeys.has(key)))
     && (!urgent || Object.keys(recipe.requirements).some((key) => alertKeys.has(key)))
-    && searchKey(recipe.title).includes(searchKey(query)))
+    && diet.every((tag) => recipe.tags.includes(tag))
+    && matchesRecipeTitle(recipe.title, query))
     .sort((a, b) => (fewMissing ? Number(b.missing.length >= 1 && b.missing.length <= 2)
       - Number(a.missing.length >= 1 && a.missing.length <= 2) : 0)
       || b.have.filter(({ key }) => soonKeys.has(key)).length - a.have.filter(({ key }) => soonKeys.has(key)).length
@@ -362,12 +365,26 @@ function Suggestions({ stock, state, update, initialSaved, initialUrgent, initia
     <>
       <Heading>{t('cook')}</Heading>
       <View style={styles.card}>
+        <Field label={t('search')} value={query} placeholder={t('exampleRecipe')}
+          returnKeyType="search" onChangeText={(text) => { setQuery(text); setLimit(5); }} />
+        {!!query && <View style={styles.row}>
+          <Button onPress={() => { setQuery(''); setLimit(5); }}>{t('clearRecipeSearch')}</Button>
+        </View>}
+      </View>
+      <View style={styles.card}>
         <View style={styles.row}>
           <Button active={!saved} onPress={() => setSaved(false)}>{t('suggestions')}</Button>
           <Button active={saved} onPress={() => setSaved(true)}>{t('favorites')} · {state.favorites.length}/20</Button>
         </View>
-        <Field label={t('search')} value={query} placeholder={t('exampleRecipe')}
-          onChangeText={(text) => { setQuery(text); setLimit(5); }} />
+        <Text style={styles.label}>{t('dietaryFilters')}</Text>
+        <View style={styles.row}>
+          {dietaryTags.map((tag) => <Button key={tag} role="checkbox" checked={diet.includes(tag)} active={diet.includes(tag)}
+            onPress={() => {
+              setDiet((current) => current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag]);
+              setLimit(5);
+            }}>{t(`diet_${tag}`)}</Button>)}
+        </View>
+        <Text style={styles.body}>{t('dietaryTagsHint')}</Text>
         <Text style={styles.label}>{t('cookTime')}</Text>
         <View style={styles.row}>
           {[null, 15, 25, 35].map((limit) => <Button key={limit ?? 'all'} active={minutes === limit}
@@ -399,6 +416,11 @@ function Suggestions({ stock, state, update, initialSaved, initialUrgent, initia
         return (
           <View key={recipe.id} style={styles.card}>
             <Text style={styles.cardTitle}>{recipe.title}</Text>
+            <View style={styles.row}>
+              {recipe.tags.map((tag) => <View key={tag} style={styles.expiryBadge}>
+                <Text style={styles.meta}>{t(`diet_${tag}`)}</Text>
+              </View>)}
+            </View>
             <Text style={styles.meta}>{t('minutes', recipe.minutes)} · {recipe.missing.length ? t('buyCost', money(recipe.cents)) : t('canCook')}</Text>
             <IngredientLine label={t('have')} items={recipe.have} empty={t('none')} />
             <IngredientLine label={t('toBuy')} items={recipe.missing} empty={t('haveAll')} />

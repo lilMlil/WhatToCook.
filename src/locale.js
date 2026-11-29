@@ -182,6 +182,12 @@ const messages = {
   cook: ['Ko pagatavot?', 'What to cook?', 'Что приготовить?', 'Que cuisiner ?'],
   suggestions: ['Ieteikumi', 'Suggestions', 'Подборка', 'Suggestions'],
   favorites: ['Izlase', 'Favorites', 'Избранное', 'Favoris'],
+  clearRecipeSearch: ['Notīrīt meklējumu', 'Clear search', 'Очистить поиск', 'Effacer la recherche'],
+  dietaryFilters: ['Uztura izvēles', 'Dietary filters', 'Метки питания', 'Filtres alimentaires'],
+  dietaryTagsHint: ['Atzīmes balstītas uz receptē norādītajām sastāvdaļām.', 'Tags are based on the listed ingredients.', 'Метки основаны на ингредиентах, указанных в рецепте.', 'Les étiquettes se basent sur les ingrédients indiqués.'],
+  diet_vegetarian: ['Veģetārs', 'Vegetarian', 'Вегетарианское', 'Végétarien'],
+  diet_plantBased: ['Augu valsts', 'Plant-based', 'Растительное', 'Végétal'],
+  diet_noPork: ['Bez cūkgaļas', 'No pork', 'Без свинины', 'Sans porc'],
   search: ['Meklēt pēc nosaukuma', 'Search by name', 'Поиск по названию', 'Rechercher par nom'],
   exampleRecipe: ['Piemēram, zupa', 'For example, soup', 'Например, суп', 'Par exemple, soupe'],
   cookTime: ['Pagatavošanas laiks', 'Cooking time', 'Время приготовления', 'Temps de préparation'],
@@ -282,6 +288,12 @@ const aliases = {
 
 export function searchKey(value) {
   return normalized(value).replace(/œ/g, 'oe').normalize('NFD').replace(/([a-z])[\u0300-\u036f]+/g, '$1').normalize('NFC');
+}
+
+export function matchesRecipeTitle(title, query) {
+  const words = searchKey(query).match(/[\p{L}\p{N}]+/gu);
+  const name = searchKey(title);
+  return !words || words.every((word) => name.includes(word));
 }
 
 const searchNames = Object.fromEntries(Object.entries(ingredients).map(([key, [name, , , existing]]) => [

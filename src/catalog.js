@@ -56,6 +56,16 @@ const entries = [
   ['Тёплый салат из чечевицы', 30, {lentil:150,carrot:120,onion:70,lemon:1}, 'Отварите чечевицу до мягкости. Обжарьте нарезанные овощи, смешайте с чечевицей и добавьте лимонный сок.'],
   ['Картофель с сыром и горошком', 35, {potato:460,cheese:90,peas:140}, 'Отварите картофель и отдельно прогрейте горошек. Выложите в форму, посыпьте сыром и запекайте до расплавления.'],
 ];
-export const recipes = entries.map(([title, minutes, requirements, instructions], index) => ({
-  id: index + 1, title, minutes, requirements, instructions,
-}));
+export const dietaryTags = ['vegetarian', 'plantBased', 'noPork'];
+
+export const recipes = entries.map(([title, minutes, requirements, instructions], index) => {
+  const vegetarian = !('chicken' in requirements || 'tuna' in requirements || 'pork' in requirements);
+  const plantBased = vegetarian && !('egg' in requirements || 'cheese' in requirements
+    || 'milk' in requirements || 'yogurt' in requirements);
+  const tags = [
+    ...(vegetarian ? ['vegetarian'] : []),
+    ...(plantBased ? ['plantBased'] : []),
+    ...(!('pork' in requirements) ? ['noPork'] : []),
+  ];
+  return { id: index + 1, title, minutes, requirements, instructions, tags };
+});

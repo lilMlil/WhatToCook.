@@ -6,10 +6,12 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { supabase, useAccount } from './src/account';
+import { useDataSync } from './src/sync';
 import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
 import {
-  assess, availableInventory, cookMeal, initialState, requirementsFor, shoppingFor, validDate, weeklySummary,
+  assess, availableInventory, cookMeal, initialState, pantryDetails, parsePositiveNumber,
+  requirementsFor, restoreState, shoppingFor, weeklySummary,
 } from './src/model';
 
 const storageKey = 'whattocook.v1';
@@ -55,23 +57,53 @@ function Field({ label, ...props }) {
   );
 }
 
+const quickProducts = ['egg', 'potato', 'onion', 'rice', 'pasta', 'bread'];
+
+function PantryItemEdit({ item, update, close }) {
+  const { styles, t, unitOf } = useContext(Appearance);
+  const [amount, setAmount] = useState(item.amount == null ? '' : String(item.amount));
+  const [useBy, setUseBy] = useState(item.useBy ?? '');
+  const [error, setError] = useState('');
+
+  function save() {
+    const { error, ...details } = pantryDetails(amount, useBy);
+    if (error) return setError(error);
+    update((current) => ({
+      ...current, inventory: current.inventory.map((entry) => entry.id === item.id ? { ...entry, ...details } : entry),
+    }));
+    close();
+  }
+
+  return (
+    <>
+      <Field label={t('quantity', unitOf(item.key))} value={amount} onChangeText={setAmount}
+        keyboardType="decimal-pad" maxLength={9} />
+      <Field label={t('useByField')} placeholder={t('dateFormat')} value={useBy}
+        onChangeText={setUseBy} maxLength={10} />
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error, t('dateFormat'))}</Text>}
+      <View style={styles.row}>
+        <Button active onPress={save}>{t('save')}</Button>
+        <Button onPress={close}>{t('cancel')}</Button>
+      </View>
+    </>
+  );
+}
+
 function Pantry({ inventory, update, today }) {
   const { styles, t, nameOf, amountOf, ingredientKey, ingredientMatches, unitOf } = useContext(Appearance);
   const [query, setQuery] = useState('');
   const [amount, setAmount] = useState('');
   const [useBy, setUseBy] = useState('');
   const [error, setError] = useState('');
+  const [editing, setEditing] = useState(null);
   const key = ingredientKey(query);
-  const matches = ingredientMatches(query).slice(0, query.trim() ? 6 : 8);
+  const matches = inventory.length || query.trim() ? ingredientMatches(query).slice(0, query.trim() ? 6 : 8) : [];
 
   function add() {
-    const quantity = amount.trim() ? Number(amount.trim().replace(',', '.')) : null;
     if (!query.trim()) return setError('productError');
-    if (quantity !== null && (!Number.isFinite(quantity) || quantity <= 0)) {
-      return setError('quantityError');
-    }
-    if (useBy.trim() && !validDate(useBy.trim())) return setError('dateError');
-    const item = { id: newId(), key, amount: quantity, useBy: useBy.trim() };
+    const { error, ...details } = pantryDetails(amount, useBy);
+    if (error) return setError(error);
+    const item = { id: newId(), key, ...details };
     update((state) => ({ ...state, inventory: [...state.inventory, item] }));
     setQuery('');
     setAmount('');
@@ -104,7 +136,16 @@ function Pantry({ inventory, update, today }) {
         <Button active onPress={add}>{t('add')}</Button>
       </View>
       <Heading>{t('myPantry')}</Heading>
-      {!inventory.length && <Text style={styles.body}>{t('emptyPantry')}</Text>}
+      {!inventory.length && (
+        <View style={styles.card}>
+          <View style={styles.row}>
+            {quickProducts.map((product) => <Button key={product} active={key === product}
+              onPress={() => setQuery(nameOf(product))}>{nameOf(product)}</Button>)}
+          </View>
+          <Text style={styles.body}>{t('emptyPantry')}</Text>
+          <Text style={styles.body}>{t('emptyPantryHint')}</Text>
+        </View>
+      )}
       {[...inventory].sort((a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999')).map((item) => (
         <View key={item.id} style={styles.card}>
           <Text style={styles.cardTitle}>{nameOf(item.key)}</Text>
@@ -112,10 +153,12 @@ function Pantry({ inventory, update, today }) {
           {!!item.useBy && <Text style={item.useBy < today ? styles.error : styles.body}>
             {item.useBy < today ? t('expired') : t('useBy')} · {item.useBy}
           </Text>}
-          <View style={styles.row}>
-            <Button accessibilityLabel={`${t('used')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'used')}>{t('used')}</Button>
-            <Button accessibilityLabel={`${t('discarded')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'discarded')}>{t('discarded')}</Button>
-          </View>
+          {editing === item.id ? <PantryItemEdit item={item} update={update} close={() => setEditing(null)} />
+            : <View style={styles.row}>
+              <Button accessibilityLabel={t('editItem', nameOf(item.key))} onPress={() => setEditing(item.id)}>{t('edit')}</Button>
+              <Button accessibilityLabel={`${t('used')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'used')}>{t('used')}</Button>
+              <Button accessibilityLabel={`${t('discarded')} · ${nameOf(item.key)}`} onPress={() => remove(item, 'discarded')}>{t('discarded')}</Button>
+            </View>}
         </View>
       ))}
     </>
@@ -128,16 +171,18 @@ function Suggestions({ stock, state, update, initialSaved }) {
   const [servings, setServings] = useState(2);
   const [budget, setBudget] = useState('');
   const [saved, setSaved] = useState(initialSaved);
+  const [onlyHave, setOnlyHave] = useState(false);
   const [expanded, setExpanded] = useState(null);
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(5);
   const maxPrice = budget.trim() ? Number(budget.replace(',', '.')) : Infinity;
   const validBudget = !budget.trim() || (Number.isFinite(maxPrice) && maxPrice >= 0);
   const matches = recipes.map((recipe) => ({
-    ...recipe, ...assess(requirementsFor(recipe, servings), stock),
+    ...recipe, ...assess(requirementsFor(recipe, servings), stock, state.prices),
   })).filter((recipe) => (!minutes || recipe.minutes <= minutes)
     && validBudget && recipe.cents <= Math.round(maxPrice * 100)
     && (!saved || state.favorites.includes(recipe.id))
+    && (!onlyHave || recipe.missing.length === 0)
     && searchKey(recipe.title).includes(searchKey(query)))
     .sort((a, b) => a.missing.length - b.missing.length || b.have.length - a.have.length
       || a.cents - b.cents || a.minutes - b.minutes);
@@ -173,6 +218,8 @@ function Suggestions({ stock, state, update, initialSaved }) {
         </View>
         <Field label={t('budget')} placeholder={t('unlimited')} value={budget}
           keyboardType="decimal-pad" onChangeText={setBudget} maxLength={9} />
+        <Button role="checkbox" checked={onlyHave} active={onlyHave}
+          onPress={() => { setOnlyHave((value) => !value); setLimit(5); }}>{t('onlyHave')}</Button>
         {!validBudget && <Text accessibilityRole="alert" style={styles.error}>{t('budgetError')}</Text>}
       </View>
       {shown.length === 0 && <Text style={styles.body}>{t('noRecipes')}</Text>}
@@ -212,10 +259,41 @@ function IngredientLine({ label, items, empty }) {
     ? items.map(({ key, amount }) => `${nameOf(key)} (${amountOf(key, amount)})`).join(', ') : empty}</Text>;
 }
 
+function OwnPriceEditor({ product, price, update, close }) {
+  const { styles, t, unitOf } = useContext(Appearance);
+  const [value, setValue] = useState(price == null ? '' : String(price));
+  const [invalid, setInvalid] = useState(false);
+
+  function save() {
+    const price = parsePositiveNumber(value);
+    if (value.trim() && price === null) return setInvalid(true);
+    update((current) => {
+      const prices = { ...current.prices };
+      if (price === null) delete prices[product];
+      else prices[product] = price;
+      return { ...current, prices };
+    });
+    close();
+  }
+
+  return (
+    <>
+      <Field label={t('ownPriceUnit', unitOf(product))} placeholder={t('ownPricePlaceholder')}
+        value={value} onChangeText={setValue} keyboardType="decimal-pad" maxLength={14} />
+      {invalid && <Text accessibilityRole="alert" style={styles.error}>{t('ownPriceError')}</Text>}
+      <View style={styles.row}>
+        <Button active onPress={save}>{t('save')}</Button>
+        <Button onPress={close}>{t('cancel')}</Button>
+      </View>
+    </>
+  );
+}
+
 function Shopping({ state, stock, update }) {
   const { styles, t, money, nameOf, amountOf, recipes } = useContext(Appearance);
   const [lastCooked, setLastCooked] = useState('');
-  const list = shoppingFor(state.meals, stock);
+  const [editingPrice, setEditingPrice] = useState(null);
+  const list = shoppingFor(state.meals, stock, state.prices);
   const selected = list.missing.filter((item) => state.checked[item.key] === item.amount);
   const selectedKeys = new Set(selected.map((item) => item.key));
 
@@ -245,6 +323,13 @@ function Shopping({ state, stock, update }) {
               ...current, checked: { ...current.checked, [key]: selectedKeys.has(key) ? null : amount },
             }))}>{selectedKeys.has(key) ? '✓ ' : '○ '}{nameOf(key)} · {amountOf(key, amount)}</Button>
           <Text style={styles.body}>{t('estimate', money(cents))}</Text>
+          {state.prices[key] != null && <Text style={styles.meta}>{t('ownPriceNote')}</Text>}
+          {editingPrice === key
+            ? <OwnPriceEditor product={key} price={state.prices[key]} update={update} close={() => setEditingPrice(null)} />
+            : <View style={styles.row}>
+              <Button accessibilityLabel={t('setOwnPriceFor', nameOf(key))}
+                onPress={() => setEditingPrice(key)}>{t('setOwnPrice')}</Button>
+            </View>}
         </View>
       ))}
       {!!list.missing.length && <Button active disabled={!selected.length} onPress={transfer}>{t('transfer')}</Button>}
@@ -425,9 +510,9 @@ function AccountEditor({ account }) {
   );
 }
 
-function Profile({ state, reset, openFavorites, account }) {
-  const { styles, t, money } = useContext(Appearance);
-  const summary = weeklySummary(state.activity, new Date());
+function Profile({ state, reset, openFavorites, account, sync }) {
+  const { styles, t, money, timeOf } = useContext(Appearance);
+  const summary = weeklySummary(state.activity, new Date(), state.prices);
   return (
     <>
       <Heading>{t('profile')}</Heading>
@@ -443,6 +528,10 @@ function Profile({ state, reset, openFavorites, account }) {
       {!account.ready ? <ActivityIndicator accessibilityLabel={t('accountLoading')} />
         : account.user ? <AccountEditor key={account.user.id} account={account} />
           : <AuthForm initialName={state.profile.name} />}
+      {!!sync?.error && <Text accessibilityRole="alert" style={styles.error}>{t('syncError')}</Text>}
+      {!!sync?.savedAt && <Text accessibilityLiveRegion="polite" style={styles.body}>
+        {t('syncedOk', timeOf(sync.savedAt))}
+      </Text>}
       <View style={styles.row}>
         <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
       </View>
@@ -592,6 +681,7 @@ function Workspace() {
   }
 
   const [state, setState] = useState(null);
+  const sync = useDataSync(account.user?.id, state, setState);
   const [tab, setTab] = useState('pantry');
   const [error, setError] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -600,8 +690,7 @@ function Workspace() {
     AsyncStorage.getItem(storageKey).then((stored) => {
       if (!active) return;
       if (!stored) return setState(initialState);
-      const saved = JSON.parse(stored);
-      setState({ ...initialState, ...saved, profile: { name: saved.profile?.name ?? '' } });
+      setState(restoreState(JSON.parse(stored)));
     }).catch(() => {
       if (active) setError('readError');
     });
@@ -655,7 +744,7 @@ function Workspace() {
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
-                      : <Profile state={state} account={account} reset={() => setState(initialState)}
+                      : <Profile state={state} account={account} sync={sync} reset={() => setState(initialState)}
                         openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">

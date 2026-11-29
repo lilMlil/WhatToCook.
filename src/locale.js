@@ -28,6 +28,19 @@ const messages = {
   deleteAccountWarning: ['Konts, vārds un fotoattēls tiks izdzēsti neatgriezeniski. Pierakstīties vairs nevarēs. Dati tālrunī paliks, līdz tos izdzēsīsi.', 'Your account, name and photo will be permanently deleted. You will no longer be able to sign in. Data on this phone stays until you reset it.', 'Аккаунт, имя и фото будут удалены навсегда. Войти в аккаунт больше нельзя. Данные на телефоне останутся, пока вы их не сбросите.', 'Votre compte, votre nom et votre photo seront définitivement supprimés. Vous ne pourrez plus vous connecter. Les données sur ce téléphone resteront jusqu’à leur réinitialisation.'],
   deleteAccountConfirm: ['Dzēst kontu uz visiem laikiem', 'Permanently delete account', 'Удалить аккаунт навсегда', 'Supprimer définitivement le compte'],
   deleteAccountError: ['Neizdevās dzēst kontu. Mēģini vēlreiz.', 'Could not delete the account. Try again.', 'Не удалось удалить аккаунт. Попробуйте ещё раз.', 'Impossible de supprimer le compte. Réessayez.'],
+  edit: ['Labot', 'Edit', 'Изменить', 'Modifier'],
+  editItem: ['Labot: {0}', 'Edit: {0}', 'Изменить: {0}', 'Modifier : {0}'],
+  save: ['Saglabāt', 'Save', 'Сохранить', 'Enregistrer'],
+  onlyHave: ['Tikai no tā, kas ir mājās', 'Only what I have', 'Только из того, что есть', 'Seulement avec ce que j’ai'],
+  setOwnPrice: ['Sava cena', 'My price', 'Своя цена', 'Mon prix'],
+  setOwnPriceFor: ['Sava cena: {0}', 'My price: {0}', 'Своя цена: {0}', 'Mon prix : {0}'],
+  ownPriceUnit: ['Cena (€ par 1 {0})', 'Price (€ per 1 {0})', 'Цена (€ за 1 {0})', 'Prix (€ pour 1 {0})'],
+  ownPricePlaceholder: ['Atstāj tukšu, lai lietotu kataloga cenu', 'Leave blank to use the catalog price', 'Оставьте пустым для цены из каталога', 'Laissez vide pour utiliser le prix du catalogue'],
+  ownPriceError: ['Ievadi cenu, kas lielāka par nulli.', 'Enter a price greater than zero.', 'Введите цену больше нуля.', 'Saisissez un prix supérieur à zéro.'],
+  ownPriceNote: ['Izmantota tava cena', 'Using your price', 'Используется ваша цена', 'Votre prix est utilisé'],
+  emptyPantryHint: ['1. Pievieno produktus, kas ir mājās. 2. Izvēlies recepti. 3. Atver pirkumu sarakstu.', '1. Add ingredients you have at home. 2. Choose a recipe. 3. Open the shopping list.', '1. Добавьте продукты, которые есть дома. 2. Выберите рецепт. 3. Откройте список покупок.', '1. Ajoutez les ingrédients que vous avez. 2. Choisissez une recette. 3. Ouvrez la liste de courses.'],
+  syncedOk: ['Sinhronizēts · {0}', 'Synced · {0}', 'Синхронизировано · {0}', 'Synchronisé · {0}'],
+  syncError: ['Sinhronizācija neizdevās. Dati palika ierīcē.', 'Could not sync. Your data is still on this device.', 'Не удалось синхронизировать. Данные остались на устройстве.', 'La synchronisation a échoué. Vos données sont toujours sur cet appareil.'],
   profile: ['Profils', 'Profile', 'Профиль', 'Profil'],
   accountsUnavailable: ['Konti vēl nav pieejami.', 'Accounts are not set up yet.', 'Вход и регистрация пока недоступны.', 'Les comptes ne sont pas encore configurés.'],
   accountLoading: ['Notiek konta ielāde', 'Loading account', 'Загрузка аккаунта', 'Chargement du compte'],
@@ -188,10 +201,12 @@ export function createLocale(language) {
   const t = (key, ...values) => messages[key][index].replace(/\{(\d+)\}/g, (_, number) => values[number]);
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const price = new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' });
+  const time = new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' });
   const unitOf = (key) => unitLabels[ingredients[key]?.[1] ?? 'шт.'][index];
 
   return {
     t, unitOf,
+    timeOf: (value) => time.format(new Date(value)),
     nameOf: (key) => ingredients[key]
       ? language === 'ru' ? ingredients[key][0] : ingredientNames[key][language === 'fr' ? 2 : index]
       : key.slice(7),

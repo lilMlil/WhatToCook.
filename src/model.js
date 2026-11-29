@@ -1,7 +1,38 @@
 import { ingredients, recipes } from './catalog';
 
-export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, activity: [], profile: { name: '' } };
+export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' } };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
+
+export function restoreState(saved) {
+  return {
+    inventory: Array.isArray(saved?.inventory) ? saved.inventory : [],
+    favorites: Array.isArray(saved?.favorites) ? saved.favorites : [],
+    meals: Array.isArray(saved?.meals) ? saved.meals : [],
+    checked: saved?.checked ?? {},
+    prices: saved?.prices ?? {},
+    activity: Array.isArray(saved?.activity) ? saved.activity : [],
+    profile: { name: saved?.profile?.name ?? '' },
+  };
+}
+
+export function hasLocalData(state) {
+  return !!(state.inventory.length || state.meals.length || state.favorites.length || state.activity.length);
+}
+
+export function parsePositiveNumber(input) {
+  const text = input.trim().replace(',', '.');
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+export function pantryDetails(amount, useBy) {
+  const quantity = amount.trim() ? Number(amount.trim().replace(',', '.')) : null;
+  if (quantity !== null && (!Number.isFinite(quantity) || quantity <= 0)) return { error: 'quantityError' };
+  const date = useBy.trim();
+  if (date && !validDate(date)) return { error: 'dateError' };
+  return { amount: quantity, useBy: date };
+}
 
 export function validDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -19,14 +50,14 @@ export function availableInventory(inventory, today) {
   return stock;
 }
 
-export function assess(requirements, stock) {
+export function assess(requirements, stock, prices = {}) {
   const have = [];
   const missing = [];
   for (const [key, amount] of Object.entries(requirements)) {
     const available = Math.min(amount, stock[key] ?? 0);
     const deficit = Number((amount - available).toFixed(2));
     if (available > 0) have.push({ key, amount: available });
-    if (deficit > 0) missing.push({ key, amount: deficit, cents: Math.round(deficit * ingredients[key][2] * 100) });
+    if (deficit > 0) missing.push({ key, amount: deficit, cents: Math.round(deficit * (prices[key] ?? ingredients[key][2]) * 100) });
   }
   return { have, missing, cents: missing.reduce((sum, item) => sum + item.cents, 0) };
 }
@@ -37,7 +68,7 @@ export function requirementsFor(recipe, servings) {
   ]));
 }
 
-export function shoppingFor(meals, stock) {
+export function shoppingFor(meals, stock, prices = {}) {
   const requirements = {};
   for (const meal of meals) {
     const recipe = recipes.find((entry) => entry.id === meal.id);
@@ -46,10 +77,10 @@ export function shoppingFor(meals, stock) {
       requirements[key] = (requirements[key] ?? 0) + amount;
     }
   }
-  return assess(requirements, stock);
+  return assess(requirements, stock, prices);
 }
 
-export function weeklySummary(activity, now) {
+export function weeklySummary(activity, now, prices = {}) {
   const end = new Date(now).getTime();
   const start = end - 7 * 24 * 60 * 60 * 1000;
   let used = 0;
@@ -63,7 +94,7 @@ export function weeklySummary(activity, now) {
     if (entry.action === 'used') used += 1;
     if (entry.action === 'discarded') {
       discarded += 1;
-      const price = ingredients[entry.key]?.[2];
+      const price = prices[entry.key] ?? ingredients[entry.key]?.[2];
       if (price && Number.isFinite(entry.amount)) discardedValue += entry.amount * price;
     }
     if (entry.action === 'cooked' && entry.recipeId != null) cooked += 1;

@@ -28,13 +28,11 @@ export function useDataSync(userId, state, update) {
           .select('data,updated_at').eq('id', userId).maybeSingle();
         if (!active) return;
         if (error) throw error;
-        const snapshot = restoreState(data?.data);
-        if (data && !hasLocalData(state)) restored.current = snapshot;
-        update((local) => {
-          if (data && !hasLocalData(local)) return snapshot;
-          // Pantry data stays local-first, but the plan comes from the account.
-          return local.plan === snapshot.plan ? local : { ...local, plan: snapshot.plan };
-        });
+        if (data && !hasLocalData(state)) {
+          const snapshot = restoreState(data.data);
+          restored.current = snapshot;
+          update((local) => hasLocalData(local) ? local : snapshot);
+        }
         setStatus({ id: userId, ready: true, savedAt: data?.updated_at });
       } catch {
         if (active) setStatus({ id: userId, error: true });

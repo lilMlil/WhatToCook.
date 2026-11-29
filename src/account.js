@@ -46,6 +46,43 @@ export function useAccount() {
   const [revision, setRevision] = useState(0);
   const user = session?.user;
   const id = user?.id;
+  const [subscription, setSubscription] = useState(null);
+  const entitlement = subscription?.id === id ? subscription?.data : null;
+
+  useEffect(() => {
+    setSubscription(null);
+    if (!id) return;
+    let active = true;
+    async function loadSubscription() {
+      try {
+        const { data, error } = await supabase.from('subscriptions')
+          .select('plan,expires_at').eq('user_id', id).maybeSingle();
+        if (active) setSubscription({ id, data: error ? null : data });
+      } catch {
+        if (active) setSubscription(null);
+      }
+    }
+    loadSubscription();
+    const foreground = AppState.addEventListener('change', (status) => {
+      if (status === 'active') loadSubscription();
+    });
+    return () => { active = false; foreground.remove(); };
+  }, [id]);
+
+  useEffect(() => {
+    if (!entitlement?.expires_at) return;
+    const remaining = Date.parse(entitlement.expires_at) - Date.now();
+    if (!(remaining > 0)) return;
+    let timer;
+    function expire() {
+      const delay = Date.parse(entitlement.expires_at) - Date.now();
+      if (delay <= 0) setSubscription(null);
+      else timer = setTimeout(expire, Math.min(delay, 2147483647));
+    }
+    expire();
+    return () => clearTimeout(timer);
+  }, [entitlement]);
+
   const current = profile?.id === id ? profile : null;
   const avatar = current?.avatar_url;
 
@@ -166,7 +203,7 @@ export function useAccount() {
   }
 
   return {
-    ready, user, profile: current, error, saveProfile, savePhoto, removePhoto, deleteAccount, joinWaitlist,
+    ready, user, subscription: entitlement, profile: current, error, saveProfile, savePhoto, removePhoto, deleteAccount, joinWaitlist,
     photo: avatar && photo?.id === id ? photo?.url : null,
   };
 }

@@ -1,6 +1,6 @@
 import { ingredients, recipes } from './catalog';
 
-export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' }, plan: 'free' };
+export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' }, purchases: [] };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
 
 export function restoreState(saved) {
@@ -12,16 +12,17 @@ export function restoreState(saved) {
     prices: saved?.prices ?? {},
     activity: Array.isArray(saved?.activity) ? saved.activity : [],
     profile: { name: saved?.profile?.name ?? '' },
-    plan: saved?.plan === 'pro' ? 'pro' : initialState.plan,
+    purchases: Array.isArray(saved?.purchases) ? saved.purchases : [],
   };
 }
 
-export function hasProAccess(state) {
-  return state.plan === 'pro';
+export function hasProAccess(subscription, now = Date.now()) {
+  return subscription?.plan === 'pro'
+    && (subscription.expires_at === null || Date.parse(subscription.expires_at) > now);
 }
 
 export function hasLocalData(state) {
-  return !!(state.inventory.length || state.meals.length || state.favorites.length || state.activity.length);
+  return !!(state.inventory.length || state.meals.length || state.favorites.length || state.activity.length || state.purchases.length || Object.keys(state.prices).length);
 }
 
 export function parsePositiveNumber(input) {
@@ -134,4 +135,65 @@ export function cookMeal(state, meal, now) {
     checked: {},
     activity: [...state.activity, { action: 'cooked', recipeId: recipe.id, at: new Date(now).toISOString() }],
   };
+}
+
+export function useSoon(inventory, today) {
+  const end = new Date(today + 'T00:00:00Z');
+  end.setUTCDate(end.getUTCDate() + 3);
+  const last = end.toISOString().slice(0, 10);
+  return inventory.filter(({ useBy }) => useBy && useBy >= today && useBy <= last)
+    .sort((a, b) => a.useBy.localeCompare(b.useBy));
+}
+
+const dinnerIds = [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24];
+
+export function weeklyBudgetPlan(stock, prices, servings, budgetCents) {
+  function build(prioritizeStock) {
+    const meals = [];
+    let available = { ...stock };
+    for (let day = 0; day < 7; day += 1) {
+      const candidates = dinnerIds.map((id) => {
+        const recipe = recipes.find((entry) => entry.id === id);
+        const requirements = requirementsFor(recipe, servings);
+        const { have, cents } = assess(requirements, available, prices);
+        const used = have.reduce((sum, item) => sum + item.amount / requirements[item.key], 0);
+        const meal = { id, servings };
+        const total = shoppingFor([...meals, meal], stock, prices).cents;
+        return { meal, requirements, used, cents, total };
+      }).filter(({ total }) => total <= budgetCents);
+      candidates.sort((a, b) => (prioritizeStock ? b.used - a.used : a.total - b.total)
+        || Number(meals.some(({ id }) => id === a.meal.id)) - Number(meals.some(({ id }) => id === b.meal.id))
+        || a.cents - b.cents || a.total - b.total);
+      if (!candidates.length) break;
+      const next = candidates[0];
+      meals.push(next.meal);
+      for (const [key, amount] of Object.entries(next.requirements)) {
+        available[key] = Math.max(0, (available[key] ?? 0) - amount);
+      }
+    }
+    return { meals, cents: shoppingFor(meals, stock, prices).cents };
+  }
+
+  const preferred = build(true);
+  if (preferred.meals.length >= 5) return preferred;
+  const cheaper = build(false);
+  return cheaper.meals.length >= 5 ? cheaper : null;
+}
+
+const categories = {
+  vegetables: ['tomato', 'onion', 'potato', 'carrot', 'apple', 'cucumber', 'cabbage', 'pepper', 'lemon', 'banana'],
+  grains: ['rice', 'pasta', 'bread', 'oats', 'flour'],
+  dairy: ['cheese', 'milk', 'yogurt'],
+  protein: ['egg', 'lentil', 'beans', 'chickpea', 'peas', 'chicken', 'tuna'],
+};
+
+export function monthlySpending(purchases, month) {
+  const totals = {};
+  for (const purchase of purchases) {
+    if (purchase.month !== month) continue;
+    const category = Object.keys(categories).find((key) => categories[key].includes(purchase.key)) ?? 'other';
+    totals[category] = (totals[category] ?? 0) + purchase.cents;
+  }
+  const lines = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  return { lines, total: lines.reduce((sum, [, cents]) => sum + cents, 0) };
 }

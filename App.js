@@ -7,11 +7,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { isOnWaitlist, supabase, useAccount } from './src/account';
 import { useDataSync } from './src/sync';
+import { proPrices } from './src/plans';
 import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
 import {
-  assess, availableInventory, cookMeal, initialState, pantryDetails, parsePositiveNumber,
-  requirementsFor, restoreState, shoppingFor, weeklySummary,
+  assess, availableInventory, cookMeal, hasProAccess, initialState, monthlySpending, pantryDetails, parsePositiveNumber,
+  requirementsFor, restoreState, shoppingFor, useSoon, weeklyBudgetPlan, weeklySummary,
 } from './src/model';
 
 const storageKey = 'whattocook.v1';
@@ -57,7 +58,7 @@ function Field({ label, ...props }) {
   );
 }
 
-const quickProducts = ['egg', 'potato', 'onion', 'rice', 'pasta', 'bread'];
+const quickProducts = ['egg', 'potato', 'onion', 'rice', 'pasta', 'bread', 'tomato', 'carrot', 'cheese', 'milk', 'chicken', 'peas'];
 
 function PantryItemEdit({ item, update, close }) {
   const { styles, t, unitOf } = useContext(Appearance);
@@ -89,15 +90,32 @@ function PantryItemEdit({ item, update, close }) {
   );
 }
 
-function Pantry({ inventory, update, today }) {
+function Pantry({ inventory, activity, update, today }) {
   const { styles, t, nameOf, amountOf, ingredientKey, ingredientMatches, unitOf } = useContext(Appearance);
   const [query, setQuery] = useState('');
   const [amount, setAmount] = useState('');
   const [useBy, setUseBy] = useState('');
   const [error, setError] = useState('');
+  const [removed, setRemoved] = useState(null);
+  const recent = useSoon(inventory, today);
+  const usage = new Map();
+  for (const entry of activity) {
+    if (entry.action === 'used' && entry.key && !entry.key.startsWith('custom:')) {
+      usage.set(entry.key, (usage.get(entry.key) ?? 0) + 1);
+    }
+  }
+  const quick = [...new Set([...quickProducts, ...usage.keys()])]
+    .sort((a, b) => (usage.get(b) ?? 0) - (usage.get(a) ?? 0)).slice(0, 12);
+
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(null), 5000);
+    return () => clearTimeout(timer);
+  }, [removed]);
+
   const [editing, setEditing] = useState(null);
   const key = ingredientKey(query);
-  const matches = inventory.length || query.trim() ? ingredientMatches(query).slice(0, query.trim() ? 6 : 8) : [];
+  const matches = query.trim() ? ingredientMatches(query).slice(0, 6) : quick;
 
   function add() {
     if (!query.trim()) return setError('productError');
@@ -112,11 +130,24 @@ function Pantry({ inventory, update, today }) {
   }
 
   function remove(item, action) {
-    const event = { key: item.key, amount: item.amount, action, at: new Date().toISOString() };
+    const event = { id: newId(), key: item.key, amount: item.amount, action, at: new Date().toISOString() };
+    setRemoved({ item, event });
     update((state) => state.inventory.some((entry) => entry.id === item.id) ? ({
       ...state, inventory: state.inventory.filter((entry) => entry.id !== item.id),
       activity: [...state.activity, event],
     }) : state);
+  }
+
+  function undoRemove() {
+    update((state) => {
+      if (!state.activity.some(({ id }) => id === removed.event.id)) return state;
+      return {
+        ...state,
+        inventory: [...state.inventory, removed.item],
+        activity: state.activity.filter(({ id }) => id !== removed.event.id),
+      };
+    });
+    setRemoved(null);
   }
 
   return (
@@ -136,16 +167,18 @@ function Pantry({ inventory, update, today }) {
         <Button active onPress={add}>{t('add')}</Button>
       </View>
       <Heading>{t('myPantry')}</Heading>
-      {!inventory.length && (
-        <View style={styles.card}>
-          <View style={styles.row}>
-            {quickProducts.map((product) => <Button key={product} active={key === product}
-              onPress={() => setQuery(nameOf(product))}>{nameOf(product)}</Button>)}
-          </View>
-          <Text style={styles.body}>{t('emptyPantry')}</Text>
-          <Text style={styles.body}>{t('emptyPantryHint')}</Text>
-        </View>
-      )}
+      {removed && <View style={styles.card}>
+        <Text accessibilityLiveRegion="polite" style={styles.body}>{t('pantryRemoved', nameOf(removed.item.key))}</Text>
+        <Button onPress={undoRemove}>{t('undo')}</Button>
+      </View>}
+      {!!recent.length && <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('useSoon')}</Text>
+        {recent.map((item) => <Text key={item.id} style={styles.body}>{nameOf(item.key)} · {item.useBy}</Text>)}
+      </View>}
+      {!inventory.length && <View style={styles.card}>
+        <Text style={styles.body}>{t('emptyPantry')}</Text>
+        <Text style={styles.body}>{t('emptyPantryHint')}</Text>
+      </View>}
       {[...inventory].sort((a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999')).map((item) => (
         <View key={item.id} style={styles.card}>
           <Text style={styles.cardTitle}>{nameOf(item.key)}</Text>
@@ -298,12 +331,20 @@ function Shopping({ state, stock, update }) {
   const selectedKeys = new Set(selected.map((item) => item.key));
 
   function transfer() {
-    const acquired = selected.map(({ key, amount }) => ({ key, amount, id: newId(), useBy: '' }));
-    update((current) => ({
-      ...current,
-      inventory: [...current.inventory, ...acquired.filter(({ key, amount }) => current.checked[key] === amount)],
-      checked: {},
+    const month = localMonth(new Date());
+    const acquired = selected.map(({ key, amount, cents }) => ({
+      item: { key, amount, id: newId(), useBy: '' },
+      purchase: { key, cents, month },
     }));
+    update((current) => {
+      const moved = acquired.filter(({ item }) => current.checked[item.key] === item.amount);
+      return {
+        ...current,
+        inventory: [...current.inventory, ...moved.map(({ item }) => item)],
+        purchases: [...current.purchases, ...moved.map(({ purchase }) => purchase)],
+        checked: {},
+      };
+    });
   }
 
   return (
@@ -363,9 +404,9 @@ function Shopping({ state, stock, update }) {
   );
 }
 
-function AuthForm({ initialName }) {
+function AuthForm({ initialName, startSigningUp = true }) {
   const { styles, t } = useContext(Appearance);
-  const [signingUp, setSigningUp] = useState(true);
+  const [signingUp, setSigningUp] = useState(startSigningUp);
   const [name, setName] = useState(initialName);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -544,13 +585,111 @@ function WaitlistCard({ userId, join }) {
       {joined ? <Text accessibilityLiveRegion="polite" style={styles.body}>{t('waitlistJoined')}</Text>
         : <>
           {!!failed && <Text accessibilityRole="alert" style={styles.error}>{t('waitlistError')}</Text>}
-          <Button active disabled={busy} onPress={registerInterest}>{t('waitlistJoin')}</Button>
+          <Button active disabled={busy} onPress={registerInterest}>{t('tryPro')}</Button>
         </>}
     </View>
   );
 }
 
-function Profile({ state, reset, openFavorites, account, sync }) {
+function PlansScreen({ account, initialName, close }) {
+  const { styles, t, money } = useContext(Appearance);
+  const pro = hasProAccess(account.subscription);
+  const [showSignIn, setShowSignIn] = useState(false);
+  return (
+    <>
+      <Heading>{t('plansTitle')}</Heading>
+      <Button onPress={close}>{t('close')}</Button>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('planFree')}</Text>
+        <Text style={styles.body}>{t('freeFeatures')}</Text>
+        {!pro && <Text style={styles.meta}>{t('currentPlan')}</Text>}
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('planPro')}</Text>
+        <Text style={styles.body}>{t('proFeatures')}</Text>
+        <Text style={styles.body}>{t('placeholderPrices', money(proPrices.monthlyCents), money(proPrices.yearlyCents))}</Text>
+        <Text style={styles.meta}>{t('noPayments')}</Text>
+        {pro && <Text style={styles.meta}>{t('currentPlan')}</Text>}
+      </View>
+      {!pro && account.ready && (account.user
+        ? <WaitlistCard key={account.user.id} userId={account.user.id} join={account.joinWaitlist} />
+        : showSignIn ? <AuthForm initialName={initialName} startSigningUp={false} />
+          : <Button active onPress={() => setShowSignIn(true)}>{t('tryPro')}</Button>)}
+    </>
+  );
+}
+
+function BudgetScreen({ stock, prices, close }) {
+  const { styles, t, recipes, money } = useContext(Appearance);
+  const [budget, setBudget] = useState('');
+  const [people, setPeople] = useState('2');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  function generate() {
+    const amount = /^0+(?:[.,]0+)?$/.test(budget.trim()) ? 0 : parsePositiveNumber(budget);
+    const servings = Number(people);
+    if (amount === null || !Number.isInteger(servings) || servings < 1 || servings > 12) {
+      setResult(null);
+      return setError('weeklyBudgetInvalid');
+    }
+    const plan = weeklyBudgetPlan(stock, prices, servings, Math.floor(amount * 100 + 1e-8));
+    setResult(plan);
+    setError(plan ? '' : 'weeklyBudgetNoPlan');
+  }
+
+  return <>
+    <Heading>{t('weeklyBudget')}</Heading>
+    <Button onPress={close}>{t('close')}</Button>
+    <View style={styles.card}>
+      <Text style={styles.body}>{t('weeklyBudgetHint')}</Text>
+      <Field label={t('weeklyBudgetAmount')} value={budget} onChangeText={setBudget} keyboardType="decimal-pad" maxLength={9} />
+      <Field label={t('weeklyBudgetPeople')} value={people} onChangeText={setPeople} keyboardType="number-pad" maxLength={2} />
+      <Button active onPress={generate}>{t('buildBudgetPlan')}</Button>
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
+    </View>
+    {result && <View style={styles.card}>
+      <Text style={styles.meta}>{t('weeklyBudgetResult', result.meals.length, money(result.cents))}</Text>
+      {result.meals.map(({ id }, index) =>
+        <Text key={index} style={styles.body}>{index + 1}. {recipes.find((recipe) => recipe.id === id).title}</Text>)}
+    </View>}
+  </>;
+}
+
+function localMonth(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function SpendingScreen({ purchases, close }) {
+  const { styles, t, money, monthOf } = useContext(Appearance);
+  const [offset, setOffset] = useState(0);
+  const now = new Date();
+  const month = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+  const { lines, total } = monthlySpending(purchases, localMonth(month));
+  return <>
+    <Heading>{t('spendingHistory')}</Heading>
+    <Button onPress={close}>{t('close')}</Button>
+    <View style={styles.card}>
+      <Text style={styles.body}>{t('spendingHint')}</Text>
+      <Text style={styles.cardTitle}>{monthOf(month)}</Text>
+      <View style={styles.row}>
+        <Button onPress={() => setOffset((value) => value - 1)}>{t('previousMonth')}</Button>
+        <Button disabled={offset === 0} onPress={() => setOffset((value) => value + 1)}>{t('nextMonth')}</Button>
+      </View>
+      {!lines.length ? <Text style={styles.body}>{t('spendingEmpty')}</Text> : <>
+        <Text style={styles.meta}>{t('spendingTotal', money(total))}</Text>
+        {lines.map(([category, cents]) => <View key={category} style={styles.field}>
+          <Text style={styles.body}>{t(`category_${category}`)} · {money(cents)}</Text>
+          <View style={styles.spendingTrack}>
+            <View style={[styles.spendingBar, { width: `${total ? cents / total * 100 : 0}%` }]} />
+          </View>
+        </View>)}
+      </>}
+    </View>
+  </>;
+}
+
+function Profile({ state, reset, openFavorites, account, sync, open }) {
   const { styles, t, money, timeOf } = useContext(Appearance);
   const summary = weeklySummary(state.activity, new Date(), state.prices);
   return (
@@ -572,10 +711,19 @@ function Profile({ state, reset, openFavorites, account, sync }) {
       {!!sync?.savedAt && <Text accessibilityLiveRegion="polite" style={styles.body}>
         {t('syncedOk', timeOf(sync.savedAt))}
       </Text>}
-      <Text style={styles.body}>{t(state.plan === 'pro' ? 'planPro' : 'planFree')}</Text>
-      {account.ready && state.plan === 'free' && (account.user
-        ? <WaitlistCard key={account.user.id} userId={account.user.id} join={account.joinWaitlist} />
-        : <Text style={styles.body}>{t('waitlistSignIn')}</Text>)}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('plansTitle')}</Text>
+        <Text style={styles.body}>{t(hasProAccess(account.subscription) ? 'planPro' : 'planFree')}</Text>
+        <Button onPress={() => open('plans')}>{t('viewPlans')}</Button>
+        <View style={styles.row}>
+          <Button onPress={() => open(hasProAccess(account.subscription) ? 'budget' : 'plans')}>
+            {t('proFeature', t('weeklyBudget'))}
+          </Button>
+          <Button onPress={() => open(hasProAccess(account.subscription) ? 'spending' : 'plans')}>
+            {t('proFeature', t('spendingHistory'))}
+          </Button>
+        </View>
+      </View>
       <View style={styles.row}>
         <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
       </View>
@@ -784,13 +932,16 @@ function Workspace() {
               {!!error && <Text accessibilityRole="alert" style={styles.error}>{t(error)}</Text>}
               {!state ? (error ? <Button onPress={() => { setError(''); setLoadAttempt((n) => n + 1); }}>{t('retry')}</Button>
                 : <ActivityIndicator accessibilityLabel={t('loading')} color={palette.accent} />)
-                : tab === 'pantry' ? <Pantry inventory={state.inventory} update={setState} today={today} />
+                : tab === 'pantry' ? <Pantry inventory={state.inventory} activity={state.activity} update={setState} today={today} />
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
-                      : <Profile state={state} account={account} sync={sync} reset={() => setState((current) => (current.plan === initialState.plan
-                        ? initialState : { ...initialState, plan: current.plan }))}
-                        openFavorites={() => setTab('favorites')} />}
+                      : tab === 'plans' || (['budget', 'spending'].includes(tab) && !hasProAccess(account.subscription))
+                        ? <PlansScreen account={account} initialName={state.profile.name} close={() => setTab('profile')} />
+                        : tab === 'budget' ? <BudgetScreen stock={stock} prices={state.prices} close={() => setTab('profile')} />
+                          : tab === 'spending' ? <SpendingScreen purchases={state.purchases} close={() => setTab('profile')} />
+                            : <Profile state={state} account={account} sync={sync} reset={() => setState(initialState)}
+                              open={setTab} openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">
               {tabs.map((entry) => <Button key={entry} role="tab" active={entry === activeTab} onPress={() => setTab(entry)}>{t(entry)}</Button>)}
@@ -807,6 +958,8 @@ export default function App() {
 }
 
 const createStyles = (palette) => StyleSheet.create({
+  spendingTrack: { height: 7, borderRadius: 4, backgroundColor: palette.button, overflow: 'hidden' },
+  spendingBar: { height: '100%', borderRadius: 4, backgroundColor: palette.accent },
   safe: { flex: 1, backgroundColor: palette.canvas },
   shell: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
   page: { flex: 1 },

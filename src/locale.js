@@ -41,8 +41,39 @@ const messages = {
   emptyPantryHint: ['1. Pievieno produktus, kas ir mājās. 2. Izvēlies recepti. 3. Atver pirkumu sarakstu.', '1. Add ingredients you have at home. 2. Choose a recipe. 3. Open the shopping list.', '1. Добавьте продукты, которые есть дома. 2. Выберите рецепт. 3. Откройте список покупок.', '1. Ajoutez les ingrédients que vous avez. 2. Choisissez une recette. 3. Ouvrez la liste de courses.'],
   syncedOk: ['Sinhronizēts · {0}', 'Synced · {0}', 'Синхронизировано · {0}', 'Synchronisé · {0}'],
   syncError: ['Sinhronizācija neizdevās. Dati palika ierīcē.', 'Could not sync. Your data is still on this device.', 'Не удалось синхронизировать. Данные остались на устройстве.', 'La synchronisation a échoué. Vos données sont toujours sur cet appareil.'],
+  plansTitle: ['Versijas', 'Plans', 'Версии приложения', 'Formules'],
+  viewPlans: ['Salīdzināt versijas', 'Compare plans', 'Сравнить версии', 'Comparer les formules'],
+  currentPlan: ['Tava pašreizējā versija', 'Your current plan', 'Ваша текущая версия', 'Votre formule actuelle'],
+  freeFeatures: ['Krājumi, recepšu meklēšana, pirkumu saraksts, 20 izlases receptes, savas cenas un nedēļas kopsavilkums.', 'Pantry, recipe search, shopping list, 20 favorites, your own prices, and weekly summary.', 'Запасы, поиск рецептов, список покупок, 20 избранных рецептов, свои цены и итоги недели.', 'Réserves, recherche de recettes, liste de courses, 20 favoris, prix personnalisés et bilan hebdomadaire.'],
+  proFeatures: ['Viss no bezmaksas versijas, kā arī nedēļas budžeta plāns un pirkumu izdevumu vēsture.', 'Everything in Free, plus a weekly budget plan and shopping spending history.', 'Всё из бесплатной версии, а также план ужинов на неделю и история расходов на покупки.', 'Tout le contenu gratuit, plus un plan de repas selon le budget et un historique des dépenses.'],
+  placeholderPrices: ['Provizoriskās cenas: {0} mēnesī vai {1} gadā.', 'Placeholder prices: {0} per month or {1} per year.', 'Предварительные цены: {0} в месяц или {1} в год.', 'Tarifs indicatifs : {0} par mois ou {1} par an.'],
+  noPayments: ['Maksājumi vēl nav pieejami.', 'Payments are not available yet.', 'Оплата пока недоступна.', 'Les paiements ne sont pas encore disponibles.'],
+  tryPro: ['Izmēģināt Pro', 'Try Pro', 'Попробовать Pro', 'Essayer Pro'],
+  proFeature: ['{0} · Pro', '{0} · Pro', '{0} · Pro', '{0} · Pro'],
+  weeklyBudget: ['Nedēļas budžeta plāns', 'Weekly budget plan', 'План ужинов на неделю', 'Plan de repas hebdomadaire'],
+  weeklyBudgetHint: ['Izveido 5–7 vakariņas. Vispirms izmanto krājumus, un budžetā ieskaita tikai trūkstošos produktus.', 'Plan 5–7 dinners. Pantry ingredients come first, and only missing ingredients count toward the budget.', 'Подберите 5–7 ужинов. Приложение сначала использует запасы, а в бюджет включает только недостающие продукты.', 'Planifiez 5 à 7 dîners. Les réserves passent en premier et seuls les ingrédients manquants comptent dans le budget.'],
+  weeklyBudgetAmount: ['Nedēļas budžets (€)', 'Weekly budget (€)', 'Бюджет на неделю (€)', 'Budget de la semaine (€)'],
+  weeklyBudgetPeople: ['Cilvēku skaits', 'Number of people', 'Количество человек', 'Nombre de personnes'],
+  weeklyBudgetInvalid: ['Ievadi budžetu no 0 € un 1–12 cilvēkus.', 'Enter a budget of at least €0 and 1–12 people.', 'Укажи бюджет от 0 € и от 1 до 12 человек.', 'Saisissez un budget d’au moins 0 € et de 1 à 12 personnes.'],
+  weeklyBudgetNoPlan: ['Šajā budžetā neizdevās atrast piecas vakariņas. Palielini budžetu vai samazini porciju skaitu.', 'Could not find five dinners within this budget. Try a higher budget or fewer people.', 'Не удалось подобрать пять ужинов на этот бюджет. Увеличь сумму или уменьши число порций.', 'Impossible de trouver cinq dîners avec ce budget. Augmentez le budget ou réduisez le nombre de portions.'],
+  buildBudgetPlan: ['Izveidot plānu', 'Build plan', 'Составить план', 'Créer le plan'],
+  weeklyBudgetResult: ['Vakariņas: {0}. Aptuvenā pirkumu summa: {1}', 'Dinners: {0}. Estimated shopping cost: {1}', 'Ужинов: {0}. Примерная сумма покупок: {1}', 'Dîners : {0}. Coût estimé des courses : {1}'],
+  spendingHistory: ['Izdevumu vēsture', 'Spending history', 'История расходов', 'Historique des dépenses'],
+  spendingHint: ['Summas ir aptuvenas. Pirkumu cena tiek saglabāta, kad atzīmētās preces pievieno krājumiem.', 'Totals are estimates. Prices are recorded when you add checked purchases to your pantry.', 'Суммы примерные. Цена записывается, когда отмеченные покупки добавляются в запасы.', 'Les montants sont estimatifs. Les prix sont enregistrés lors de l’ajout des achats cochés aux réserves.'],
+  spendingEmpty: ['Šajā mēnesī nav ierakstu. Atzīmē pirkumus un pievieno tos krājumiem.', 'No entries this month. Check off purchases and add them to your pantry.', 'За этот месяц записей нет. Отметь покупки и добавь их в запасы.', 'Aucune entrée ce mois-ci. Cochez les achats et ajoutez-les aux réserves.'],
+  spendingTotal: ['Aptuvenā mēneša summa: {0}', 'Estimated monthly total: {0}', 'Примерная сумма за месяц: {0}', 'Total estimé du mois : {0}'],
+  previousMonth: ['Iepriekšējais mēnesis', 'Previous month', 'Предыдущий месяц', 'Mois précédent'],
+  nextMonth: ['Nākamais mēnesis', 'Next month', 'Следующий месяц', 'Mois suivant'],
+  category_vegetables: ['Augļi un dārzeņi', 'Fruit and vegetables', 'Фрукты и овощи', 'Fruits et légumes'],
+  category_grains: ['Graudaugi un maize', 'Grains and bread', 'Крупы и хлеб', 'Céréales et pain'],
+  category_dairy: ['Piena produkti', 'Dairy', 'Молочные продукты', 'Produits laitiers'],
+  category_protein: ['Olbaltumvielu produkti', 'Protein foods', 'Белковые продукты', 'Aliments protéinés'],
+  category_other: ['Citi produkti', 'Other products', 'Другие продукты', 'Autres produits'],
+  useSoon: ['Izlieto drīz', 'Use soon', 'Использовать скоро', 'À utiliser bientôt'],
+  undo: ['Atsaukt', 'Undo', 'Отменить', 'Annuler'],
+  pantryRemoved: ['No krājumiem izņemts: {0}', 'Removed from pantry: {0}', 'Удалено из запасов: {0}', 'Retiré des réserves : {0}'],
   planFree: ['Bezmaksas versija', 'Free version', 'Бесплатная версия', 'Version gratuite'],
-  planPro: ['Paplašinātā versija', 'Extended version', 'Расширенная версия', 'Version étendue'],
+  planPro: ['Pro versija', 'Pro plan', 'Версия Pro', 'Formule Pro'],
   waitlistTitle: ['Paplašinātā versija', 'Extended version', 'Расширенная версия', 'Version étendue'],
   waitlistBody: ['Maksas versija vēl nav pieejama. Nospiežot pogu, tu tikai izrādi interesi. Nekas nav jāmaksā.', 'There is no paid version yet. Tap the button to register your interest at no cost.', 'Платной версии пока нет. Если нажмёте кнопку, мы запишем ваш интерес, и вы ничего не оплачиваете.', 'La version payante n’est pas encore disponible. Ce bouton indique simplement votre intérêt, sans frais.'],
   waitlistJoin: ['Vēlos izmēģināt', 'I’d like to try it', 'Хочу попробовать', 'J’aimerais essayer'],
@@ -104,7 +135,7 @@ const messages = {
   budget: ['Budžets trūkstošajiem produktiem, €', 'Budget for missing ingredients, €', 'Бюджет на недостающее, €', 'Budget pour les ingrédients manquants, €'],
   unlimited: ['Bez ierobežojuma', 'No limit', 'Без ограничения', 'Sans limite'],
   budgetError: ['Ievadi skaitli, kas nav mazāks par nulli.', 'Enter a number of zero or more.', 'Введите число от 0.', 'Saisissez un nombre égal ou supérieur à zéro.'],
-  noRecipes: ['Šiem filtriem neatbilst neviena recepte.', 'No recipes match these filters.', 'По этим фильтрам блюд нет.', 'Aucune recette ne correspond à ces filtres.'],
+  noRecipes: ['Šiem filtriem neatbilst neviena recepte. Maini meklējumu vai filtrus.', 'No recipes match. Try a different search or change the filters.', 'Рецепты не найдены. Измени запрос или настройки поиска.', 'Aucune recette trouvée. Modifiez la recherche ou les filtres.'],
   minutes: ['{0} min', '{0} min', '{0} мин', '{0} min'],
   buyCost: ['Pirkumiem aptuveni {0}', 'About {0} to buy', 'Докупить примерно на {0}', 'Environ {0} d’achats'],
   canCook: ['Var pagatavot no krājumiem', 'Ready to cook from your pantry', 'Можно приготовить из запасов', 'À cuisiner avec vos réserves'],
@@ -209,11 +240,13 @@ export function createLocale(language) {
   const t = (key, ...values) => messages[key][index].replace(/\{(\d+)\}/g, (_, number) => values[number]);
   const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const price = new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' });
+  const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' });
   const time = new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' });
   const unitOf = (key) => unitLabels[ingredients[key]?.[1] ?? 'шт.'][index];
 
   return {
     t, unitOf,
+    monthOf: (value) => month.format(value),
     timeOf: (value) => time.format(new Date(value)),
     nameOf: (key) => ingredients[key]
       ? language === 'ru' ? ingredients[key][0] : ingredientNames[key][language === 'fr' ? 2 : index]

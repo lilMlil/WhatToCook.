@@ -9,7 +9,7 @@ import { supabase, useAccount } from './src/account';
 import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
 import {
-  assess, availableInventory, initialState, requirementsFor, shoppingFor, validDate,
+  assess, availableInventory, cookMeal, initialState, requirementsFor, shoppingFor, validDate, weeklySummary,
 } from './src/model';
 
 const storageKey = 'whattocook.v1';
@@ -214,6 +214,7 @@ function IngredientLine({ label, items, empty }) {
 
 function Shopping({ state, stock, update }) {
   const { styles, t, money, nameOf, amountOf, recipes } = useContext(Appearance);
+  const [lastCooked, setLastCooked] = useState('');
   const list = shoppingFor(state.meals, stock);
   const selected = list.missing.filter((item) => state.checked[item.key] === item.amount);
   const selectedKeys = new Set(selected.map((item) => item.key));
@@ -247,15 +248,30 @@ function Shopping({ state, stock, update }) {
         </View>
       ))}
       {!!list.missing.length && <Button active disabled={!selected.length} onPress={transfer}>{t('transfer')}</Button>}
-      {!!state.meals.length && (
+      {(state.meals.length > 0 || !!lastCooked) && (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{t('plannedMeals')}</Text>
-          {state.meals.map((meal) => (
-            <Button key={meal.id} accessibilityLabel={t('removeMeal', recipes.find(({ id }) => id === meal.id).title)}
-              onPress={() => update((current) => ({ ...current, checked: {}, meals: current.meals.filter(({ id }) => id !== meal.id) }))}>
-              {recipes.find(({ id }) => id === meal.id).title} · {t('servingCount', meal.servings)} ×
-            </Button>
-          ))}
+          {state.meals.map((meal) => {
+            const recipe = recipes.find(({ id }) => id === meal.id);
+            if (!recipe) return null;
+            return (
+              <View key={meal.id} style={styles.field}>
+                <Text style={styles.label}>{recipe.title} · {t('servingCount', meal.servings)}</Text>
+                <View style={styles.row}>
+                  <Button active accessibilityLabel={t('cookedMeal', recipe.title)} onPress={() => {
+                    const now = new Date();
+                    update((current) => cookMeal(current, meal, now));
+                    setLastCooked(recipe.title);
+                  }}>{t('cooked')}</Button>
+                  <Button accessibilityLabel={t('removeMeal', recipe.title)}
+                    onPress={() => update((current) => ({
+                      ...current, checked: {}, meals: current.meals.filter(({ id }) => id !== meal.id),
+                    }))}>{t('removePlannedMeal')}</Button>
+                </View>
+              </View>
+            );
+          })}
+          {!!lastCooked && <Text accessibilityLiveRegion="polite" style={styles.body}>{t('cookedDone', lastCooked)}</Text>}
         </View>
       )}
     </>
@@ -359,6 +375,7 @@ function AccountEditor({ account }) {
   const savedName = account.profile?.name || account.user.user_metadata?.name || '';
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
 
   async function run(action, errorKey) {
@@ -395,15 +412,34 @@ function AccountEditor({ account }) {
         const { error } = await supabase.auth.signOut({ scope: 'local' });
         if (error) throw error;
       }, 'accountError')}>{t('signOut')}</Button>
+      {confirmDelete ? <>
+        <Text style={styles.error}>{t('deleteAccountWarning')}</Text>
+        <View style={styles.row}>
+          <Button disabled={busy || !account.profile}
+            onPress={() => run(account.deleteAccount, 'deleteAccountError')}>{t('deleteAccountConfirm')}</Button>
+          <Button disabled={busy} onPress={() => setConfirmDelete(false)}>{t('cancel')}</Button>
+        </View>
+      </> : <Button disabled={busy || !account.profile}
+        onPress={() => setConfirmDelete(true)}>{t('deleteAccount')}</Button>}
     </View>
   );
 }
 
 function Profile({ state, reset, openFavorites, account }) {
-  const { styles, t } = useContext(Appearance);
+  const { styles, t, money } = useContext(Appearance);
+  const summary = weeklySummary(state.activity, new Date());
   return (
     <>
       <Heading>{t('profile')}</Heading>
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>{t('weekSummary')}</Text>
+        {summary.used || summary.discarded || summary.cooked ? <>
+          <Text style={styles.body}>{t('weekUsed', summary.used)}</Text>
+          <Text style={styles.body}>{t('weekDiscarded', summary.discarded)}</Text>
+          <Text style={styles.body}>{t('weekDiscardedValue', money(summary.discardedCents))}</Text>
+          <Text style={styles.body}>{t('weekCooked', summary.cooked)}</Text>
+        </> : <Text style={styles.body}>{t('weekEmpty')}</Text>}
+      </View>
       {!account.ready ? <ActivityIndicator accessibilityLabel={t('accountLoading')} />
         : account.user ? <AccountEditor key={account.user.id} account={account} />
           : <AuthForm initialName={state.profile.name} />}

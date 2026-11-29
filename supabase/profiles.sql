@@ -56,3 +56,25 @@ revoke execute on function public.create_account_profile() from public, anon, au
 drop trigger if exists create_account_profile on auth.users;
 create trigger create_account_profile after insert on auth.users
 for each row execute function public.create_account_profile();
+
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in';
+  end if;
+  delete from auth.users where id = auth.uid();
+end;
+$$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+-- The app removes the user's avatar through Storage before deleting the account.
+drop policy if exists "Delete own avatar" on storage.objects;
+create policy "Delete own avatar" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and name = (select auth.uid())::text || '/avatar.jpg');

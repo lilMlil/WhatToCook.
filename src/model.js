@@ -48,3 +48,54 @@ export function shoppingFor(meals, stock) {
   }
   return assess(requirements, stock);
 }
+
+export function weeklySummary(activity, now) {
+  const end = new Date(now).getTime();
+  const start = end - 7 * 24 * 60 * 60 * 1000;
+  let used = 0;
+  let discarded = 0;
+  let discardedValue = 0;
+  let cooked = 0;
+
+  for (const entry of activity) {
+    const at = Date.parse(entry.at);
+    if (!(at >= start && at <= end)) continue;
+    if (entry.action === 'used') used += 1;
+    if (entry.action === 'discarded') {
+      discarded += 1;
+      const price = ingredients[entry.key]?.[2];
+      if (price && Number.isFinite(entry.amount)) discardedValue += entry.amount * price;
+    }
+    if (entry.action === 'cooked' && entry.recipeId != null) cooked += 1;
+  }
+  return { used, discarded, discardedCents: Math.round(discardedValue * 100), cooked };
+}
+
+export function cookMeal(state, meal, now) {
+  const planned = state.meals.find(({ id }) => id === meal.id);
+  const recipe = recipes.find(({ id }) => id === meal.id);
+  if (!planned || !recipe) return state;
+
+  const remaining = requirementsFor(recipe, planned.servings);
+  const amounts = new Map();
+  const knownStock = state.inventory.filter(({ key, amount }) => remaining[key] > 0 && amount > 0);
+  knownStock.sort((a, b) => (a.useBy || '9999').localeCompare(b.useBy || '9999'));
+  for (const item of knownStock) {
+    if (remaining[item.key] <= 0) continue;
+    const used = Math.min(item.amount, remaining[item.key]);
+    remaining[item.key] -= used;
+    amounts.set(item.id, item.amount - used);
+  }
+
+  return {
+    ...state,
+    inventory: state.inventory.flatMap((item) => {
+      if (!amounts.has(item.id)) return [item];
+      const amount = amounts.get(item.id);
+      return amount > 0 ? [{ ...item, amount }] : [];
+    }),
+    meals: state.meals.filter(({ id }) => id !== planned.id),
+    checked: {},
+    activity: [...state.activity, { action: 'cooked', recipeId: recipe.id, at: new Date(now).toISOString() }],
+  };
+}

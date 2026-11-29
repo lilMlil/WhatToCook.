@@ -143,8 +143,17 @@ export function useAccount() {
     await updateAvatar(null);
   }
 
+  async function deleteAccount() {
+    if (!current) throw new Error('Profile not loaded');
+    if (current.avatar_url) await removePhoto();
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) throw error;
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+    if (signOutError) throw signOutError;
+  }
+
   return {
-    ready, user, profile: current, error, saveProfile, savePhoto, removePhoto,
+    ready, user, profile: current, error, saveProfile, savePhoto, removePhoto, deleteAccount,
     photo: avatar && photo?.id === id ? photo?.url : null,
   };
 }

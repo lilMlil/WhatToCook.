@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { recipes } from '../src/catalog.js';
+import { ingredients, recipes } from '../src/catalog.js';
+import { recipeTranslations } from '../src/recipeTranslations.js';
 import {
   assess, cookMeal, groupShopping, hasProAccess, initialState, manualShoppingItems,
   productBarcode, requirementsFor, restoreState, shoppingFor, validDate, weeklyBudgetPlan,
@@ -95,4 +96,26 @@ test('restoreState drops activity older than 90 days and excludes device-only sh
   assert.equal(restored.device, undefined);
   assert.equal(manualShoppingItems(device.manualShopping, { rice: 0.005 })[0].cents, 50);
   assert.equal(manualShoppingItems([{ key: 'custom:soap', amount: 1 }], {})[0].cents, null);
+});
+
+
+test('expanded recipes keep starter IDs, translations and ingredient pricing aligned', () => {
+  assert.equal(recipes[0].title, 'Омлет с помидорами');
+  assert.equal(recipes[23].title, 'Картофель с сыром и горошком');
+  assert.equal(new Set(recipes.map(({ title }) => title)).size, recipes.length);
+  for (const translations of Object.values(recipeTranslations)) {
+    assert.equal(translations.length, recipes.length);
+    assert.ok(translations.every(([title, steps]) => title && steps));
+  }
+  for (const { requirements } of recipes) {
+    for (const [key, amount] of Object.entries(requirements)) {
+      assert.ok(ingredients[key]?.[2] > 0 && amount > 0, key);
+    }
+  }
+  const salmon = recipes.find(({ requirements }) => 'salmon' in requirements);
+  const feta = recipes.find(({ requirements }) => 'feta' in requirements);
+  assert.ok(!salmon.tags.includes('vegetarian'));
+  assert.ok(!feta.tags.includes('dairyFree'));
+  assert.deepEqual(groupShopping([{ key: 'salmon' }, { key: 'feta' }, { key: 'buckwheat' }])
+    .map(([department]) => department), ['refrigerated', 'meat', 'dry']);
 });

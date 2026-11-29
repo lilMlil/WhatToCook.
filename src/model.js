@@ -1,4 +1,5 @@
 import { ingredients, recipes } from './catalog.js';
+import { additionalProducts } from './catalogExpansion.js';
 
 export function restoreDevice(saved) {
   return {
@@ -209,15 +210,16 @@ export function visibleShopping(meals, stock, prices, hidden) {
   return { missing: visible, cents: visible.reduce((sum, item) => sum + item.cents, 0) };
 }
 
-const dinnerIds = [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24];
+const starterDinnerIds = [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 15, 16, 17, 19, 20, 21, 23, 24];
+const dinnerRecipes = recipes.filter(({ id, dinner }) => dinner || starterDinnerIds.includes(id));
 
 export function weeklyBudgetPlan(stock, prices, servings, budgetCents) {
   function build(prioritizeStock) {
     const meals = [];
     let available = { ...stock };
     for (let day = 0; day < 7; day += 1) {
-      const candidates = dinnerIds.map((id) => {
-        const recipe = recipes.find((entry) => entry.id === id);
+      const candidates = dinnerRecipes.map((recipe) => {
+        const { id } = recipe;
         const requirements = requirementsFor(recipe, servings);
         const { have, cents } = assess(requirements, available, prices);
         const used = have.reduce((sum, item) => sum + item.amount / requirements[item.key], 0);
@@ -251,11 +253,20 @@ const categories = {
   protein: ['egg', 'lentil', 'beans', 'chickpea', 'peas', 'chicken', 'tuna'],
 };
 
+const departmentSpendingCategory = { produce: 'vegetables', refrigerated: 'dairy', bakery: 'grains', meat: 'protein' };
+const productSpendingCategory = {
+  tofu: 'protein', peanutButter: 'protein', walnut: 'protein',
+  buckwheat: 'grains', bulgur: 'grains', couscous: 'grains', quinoa: 'grains', noodles: 'grains',
+  corn: 'vegetables', cannedTomato: 'vegetables', pickle: 'vegetables', berries: 'vegetables',
+};
+
 export function monthlySpending(purchases, month) {
   const totals = {};
   for (const purchase of purchases) {
     if (purchase.month !== month) continue;
-    const category = Object.keys(categories).find((key) => categories[key].includes(purchase.key)) ?? 'other';
+    const section = productDepartments[purchase.key];
+    const category = Object.keys(categories).find((key) => categories[key].includes(purchase.key))
+      ?? productSpendingCategory[purchase.key] ?? departmentSpendingCategory[section] ?? 'other';
     totals[category] = (totals[category] ?? 0) + purchase.cents;
   }
   const lines = Object.entries(totals).sort((a, b) => b[1] - a[1]);
@@ -273,10 +284,14 @@ const shoppingDepartments = {
   frozen: ['peas'],
 };
 
+const productDepartments = Object.fromEntries(Object.entries(additionalProducts)
+  .map(([key, product]) => [key, product[6]]));
+
 export function groupShopping(items) {
   const groups = Object.fromEntries([...Object.keys(shoppingDepartments), 'other'].map((key) => [key, []]));
   for (const item of items) {
-    const section = Object.keys(shoppingDepartments).find((key) => shoppingDepartments[key].includes(item.key));
+    const section = productDepartments[item.key]
+      ?? Object.keys(shoppingDepartments).find((key) => shoppingDepartments[key].includes(item.key));
     groups[section ?? 'other'].push(item);
   }
   return Object.entries(groups).filter(([, items]) => items.length);

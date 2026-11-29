@@ -1,3 +1,5 @@
+import { additionalRecipes } from './catalogExpansion.js';
+
 // These rows follow the stable recipe IDs in catalog.js.
 export const recipeTranslations = {
   lv: [
@@ -25,6 +27,7 @@ export const recipeTranslations = {
     ['Ābolu un auzu sacepums', 'Sagriez ābolus, samaisi visas sastāvdaļas un cep 180 °C, līdz masa sarec un virsa apbrūnē.'],
     ['Siltie lēcu salāti', 'Izvāri lēcas, līdz tās mīkstas. Apcep sasmalcinātus dārzeņus, samaisi ar lēcām un pievieno citrona sulu.'],
     ['Kartupeļi ar sieru un zirnīšiem', 'Izvāri kartupeļus un atsevišķi uzsildi zirnīšus. Liec cepamtraukā, pārkaisi ar sieru un cep, līdz siers izkūst.'],
+    ...additionalRecipes.map(({ titles, steps }) => [titles[1], steps[1]]),
   ],
   en: [
     ['Tomato omelette', 'Fry the chopped onions and tomatoes. Pour in the beaten eggs, cover and cook until set.'],
@@ -51,6 +54,7 @@ export const recipeTranslations = {
     ['Apple oat bake', 'Chop the apples, mix all ingredients and bake at 180 °C until set and golden on top.'],
     ['Warm lentil salad', 'Cook the lentils until tender. Fry chopped vegetables, toss with the lentils and add lemon juice.'],
     ['Potatoes with cheese and peas', 'Boil the potatoes and heat the peas separately. Put them in a baking dish, sprinkle with cheese and bake until melted.'],
+    ...additionalRecipes.map(({ titles, steps }) => [titles[2], steps[2]]),
   ],
   fr: [
     ['Omelette aux tomates', 'Faites revenir les oignons et les tomates hachés. Versez les œufs battus, couvrez et laissez cuire jusqu’à ce que les œufs soient pris.'],
@@ -77,5 +81,6 @@ export const recipeTranslations = {
     ['Gratin de pommes et d’avoine', 'Coupez les pommes, mélangez tous les ingrédients et faites cuire à 180 °C jusqu’à ce que le mélange soit pris et le dessus doré.'],
     ['Salade tiède de lentilles', 'Faites cuire les lentilles jusqu’à ce qu’elles soient tendres. Faites revenir les légumes hachés, mélangez avec les lentilles et ajoutez le jus de citron.'],
     ['Pommes de terre au fromage et aux petits pois', 'Faites bouillir les pommes de terre et réchauffez les petits pois séparément. Mettez-les dans un plat, ajoutez le fromage et faites cuire jusqu’à ce qu’il fonde.'],
+    ...additionalRecipes.map(({ titles, steps }) => [titles[3], steps[3]]),
   ],
 };

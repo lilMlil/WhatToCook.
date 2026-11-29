@@ -1,3 +1,4 @@
+import { additionalProducts } from './catalogExpansion';
 import { ingredients, recipes } from './catalog';
 import { normalized } from './model';
 import { recipeTranslations } from './recipeTranslations';
@@ -273,6 +274,7 @@ const ingredientNames = {
   salt: ['Sāls', 'Salt', 'Sel'],
   oil: ['Augu eļļa', 'Vegetable oil', 'Huile végétale'],
   sugar: ['Cukurs', 'Sugar', 'Sucre'],
+  ...Object.fromEntries(Object.entries(additionalProducts).map(([key, [, lv, en, fr]]) => [key, [lv, en, fr]])),
 };
 
 const aliases = {

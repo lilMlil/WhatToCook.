@@ -1,3 +1,5 @@
+import { additionalProducts, additionalRecipes } from './catalogExpansion.js';
+
 // Prices are illustrative EUR estimates per unit of measure.
 export const ingredients = {
   egg: ['Яйца', 'шт.', 0.28, 'яйцо яйца'],
@@ -28,6 +30,8 @@ export const ingredients = {
   salt: ['Соль', 'г', 0.001, 'salt sāls sel'],
   oil: ['Масло растительное', 'мл', 0.003, 'масло oil eļļa huile'],
   sugar: ['Сахар', 'г', 0.0015, 'sugar cukurs sucre'],
+  ...Object.fromEntries(Object.entries(additionalProducts).map(([key, [name, , , , unit, price, , aliases]]) =>
+    [key, [name, unit, price, aliases]])),
 };
 
 const entries = [
@@ -58,14 +62,23 @@ const entries = [
 ];
 export const dietaryTags = ['vegetarian', 'plantBased', 'dairyFree'];
 
-export const recipes = entries.map(([title, minutes, requirements, instructions], index) => {
-  const vegetarian = !('chicken' in requirements || 'tuna' in requirements || 'pork' in requirements);
-  const dairyFree = !('cheese' in requirements || 'milk' in requirements || 'yogurt' in requirements);
+// The original recipe IDs stay fixed for existing favorites and meal plans.
+const catalogEntries = [
+  ...entries.map(([title, minutes, requirements, instructions]) => ({ title, minutes, requirements, instructions })),
+  ...additionalRecipes.map(({ titles, minutes, requirements, steps, dinner }) => ({
+    title: titles[0], minutes, requirements, instructions: steps[0], dinner,
+  })),
+];
+
+export const recipes = catalogEntries.map((recipe, index) => {
+  const { requirements } = recipe;
+  const vegetarian = !['chicken', 'tuna', 'pork', 'salmon', 'cod'].some((key) => key in requirements);
+  const dairyFree = !['cheese', 'milk', 'yogurt', 'butter', 'cottageCheese', 'feta', 'mozzarella', 'cream'].some((key) => key in requirements);
   const plantBased = vegetarian && dairyFree && !('egg' in requirements);
   const tags = [
     ...(vegetarian ? ['vegetarian'] : []),
     ...(plantBased ? ['plantBased'] : []),
     ...(dairyFree ? ['dairyFree'] : []),
   ];
-  return { id: index + 1, title, minutes, requirements, instructions, tags };
+  return { id: index + 1, ...recipe, tags };
 });

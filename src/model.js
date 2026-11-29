@@ -1,6 +1,6 @@
 import { ingredients, recipes } from './catalog';
 
-export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' } };
+export const initialState = { inventory: [], favorites: [], meals: [], checked: {}, prices: {}, activity: [], profile: { name: '' }, plan: 'free' };
 export const normalized = (value) => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
 
 export function restoreState(saved) {
@@ -12,7 +12,12 @@ export function restoreState(saved) {
     prices: saved?.prices ?? {},
     activity: Array.isArray(saved?.activity) ? saved.activity : [],
     profile: { name: saved?.profile?.name ?? '' },
+    plan: saved?.plan === 'pro' ? 'pro' : initialState.plan,
   };
+}
+
+export function hasProAccess(state) {
+  return state.plan === 'pro';
 }
 
 export function hasLocalData(state) {

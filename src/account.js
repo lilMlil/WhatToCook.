@@ -22,6 +22,13 @@ export const supabase = validUrl && key?.startsWith('sb_publishable_') && key !=
   })
   : null;
 
+export async function isOnWaitlist(userId) {
+  const { data, error } = await supabase.from('waitlist')
+    .select('user_id').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
 export const avatarPath = (id) => `${id}/avatar.jpg`;
 
 async function photoUrl(path) {
@@ -143,6 +150,12 @@ export function useAccount() {
     await updateAvatar(null);
   }
 
+  async function joinWaitlist() {
+    if (!id) throw new Error('Not signed in');
+    const { error } = await supabase.from('waitlist').insert({ user_id: id, feature: 'general' });
+    if (error && error.code !== '23505') throw error;
+  }
+
   async function deleteAccount() {
     if (!current) throw new Error('Profile not loaded');
     if (current.avatar_url) await removePhoto();
@@ -153,7 +166,7 @@ export function useAccount() {
   }
 
   return {
-    ready, user, profile: current, error, saveProfile, savePhoto, removePhoto, deleteAccount,
+    ready, user, profile: current, error, saveProfile, savePhoto, removePhoto, deleteAccount, joinWaitlist,
     photo: avatar && photo?.id === id ? photo?.url : null,
   };
 }

@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { supabase, useAccount } from './src/account';
+import { isOnWaitlist, supabase, useAccount } from './src/account';
 import { useDataSync } from './src/sync';
 import { pickAvatar } from './src/avatarImage';
 import { createLocale, languages, searchKey } from './src/locale';
@@ -510,6 +510,46 @@ function AccountEditor({ account }) {
   );
 }
 
+function WaitlistCard({ userId, join }) {
+  const { styles, t } = useContext(Appearance);
+  const [joined, setJoined] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    isOnWaitlist(userId).then((saved) => {
+      if (active && saved) setJoined(true);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [userId]);
+
+  async function registerInterest() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await join();
+      setJoined(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={styles.card}>
+      <Text accessibilityRole="header" style={styles.cardTitle}>{t('waitlistTitle')}</Text>
+      <Text style={styles.body}>{t('waitlistBody')}</Text>
+      {joined ? <Text accessibilityLiveRegion="polite" style={styles.body}>{t('waitlistJoined')}</Text>
+        : <>
+          {!!failed && <Text accessibilityRole="alert" style={styles.error}>{t('waitlistError')}</Text>}
+          <Button active disabled={busy} onPress={registerInterest}>{t('waitlistJoin')}</Button>
+        </>}
+    </View>
+  );
+}
+
 function Profile({ state, reset, openFavorites, account, sync }) {
   const { styles, t, money, timeOf } = useContext(Appearance);
   const summary = weeklySummary(state.activity, new Date(), state.prices);
@@ -532,6 +572,10 @@ function Profile({ state, reset, openFavorites, account, sync }) {
       {!!sync?.savedAt && <Text accessibilityLiveRegion="polite" style={styles.body}>
         {t('syncedOk', timeOf(sync.savedAt))}
       </Text>}
+      <Text style={styles.body}>{t(state.plan === 'pro' ? 'planPro' : 'planFree')}</Text>
+      {account.ready && state.plan === 'free' && (account.user
+        ? <WaitlistCard key={account.user.id} userId={account.user.id} join={account.joinWaitlist} />
+        : <Text style={styles.body}>{t('waitlistSignIn')}</Text>)}
       <View style={styles.row}>
         <Button active onPress={openFavorites}>{t('favorites')} · {state.favorites.length}</Button>
       </View>
@@ -744,7 +788,8 @@ function Workspace() {
                   : activeTab === 'recipes'
                     ? <Suggestions stock={stock} state={state} update={setState} initialSaved={tab === 'favorites'} />
                     : tab === 'shopping' ? <Shopping state={state} stock={stock} update={setState} />
-                      : <Profile state={state} account={account} sync={sync} reset={() => setState(initialState)}
+                      : <Profile state={state} account={account} sync={sync} reset={() => setState((current) => (current.plan === initialState.plan
+                        ? initialState : { ...initialState, plan: current.plan }))}
                         openFavorites={() => setTab('favorites')} />}
             </ScrollView>
             <View style={styles.nav} accessibilityRole="tablist">

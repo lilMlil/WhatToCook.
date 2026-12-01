@@ -37,6 +37,36 @@ and whether they used the app again during days 7–13. Report the number who
 returned and the percentage of the original cohort. This version has no automatic
 analytics. Store participants' contact details separately from their responses.
 
+## Install the Android APK from GitHub
+
+1. For accounts and sync, add the repository secrets `EXPO_PUBLIC_SUPABASE_URL`
+   and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` under **Settings → Secrets and
+   variables → Actions → Secrets**. Use the project URL and publishable key only.
+   With either value missing, the APK works with data stored on the device.
+2. Open **Actions → Build Android APK → Run workflow** and select `main`.
+   Pushes to `main` also start a build.
+3. Open the successful run and download **WhatToCook-debug-apk** under
+   **Artifacts**. Extract the ZIP and open `app-debug.apk` on your Android phone.
+   If Android asks, allow installs from the app that opens this trusted file.
+   The download stays available for 14 days.
+
+The APK includes the app bundle and uses Android's standard debug signature.
+For Google Play, prepare a signed production Android App Bundle separately.
+For custom artwork, use a 1024×1024 PNG at `assets/icon.png`. The current
+`src/assets/icon.png` also works. Without either file, Expo uses its default icon.
+
+## Optional iOS preview
+
+iOS installation needs signing and a paid Apple Developer membership
+(usually USD 99 per year). Link the repository to an Expo EAS project first,
+register the intended test iPhones, and set up the Apple signing credentials
+and an internal distribution profile in EAS before using the workflow.
+Add an Expo access token from expo.dev as the repository secret `EXPO_TOKEN`.
+If the build needs accounts and sync, configure the same two public Supabase
+variables in the EAS build environment. Run **Actions → Build iOS preview with
+EAS → Run workflow** manually and use the install link from the EAS build.
+The separately defined `production` profile is for future store builds.
+
 ## GitHub Pages
 
 In the repository, open **Settings → Pages** and select **GitHub Actions**
@@ -54,8 +84,9 @@ Redirect URLs if you want to test email confirmation locally.
 Copy `.env.example` to `.env`, set the project URL and the publishable
 `sb_publishable_` key, and restart Expo. For GitHub Pages, add both variables
 with the same names in Settings → Secrets and variables → Actions → Variables,
-then run the Pages workflow again. GitHub Actions uses the project’s .env as a
-fallback when the variables are empty. Use the publishable key only.
+then run the Pages workflow again. Pages can also use the Android workflow's
+repository secrets when the Variables are absent. With neither source configured,
+the site still builds, and accounts and sync are unavailable. Use the publishable key only.
 
 In Authentication → Providers → Email, enable Email. If Confirm email is
 enabled, each new user must confirm their address before signing in.

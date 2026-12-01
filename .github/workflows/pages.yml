@@ -34,14 +34,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Export Expo web app
-        run: |
-          # Let Expo read .env when repository variables have not been set.
-          if [ -z "$EXPO_PUBLIC_SUPABASE_URL" ]; then unset EXPO_PUBLIC_SUPABASE_URL; fi
-          if [ -z "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" ]; then unset EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY; fi
-          npm run build:web
+        run: npm run build:web
         env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
       - uses: actions/upload-pages-artifact@v3
         with:
